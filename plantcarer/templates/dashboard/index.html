@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import icon, severity_chip, status_chip %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="eyebrow">Vista Operativa General</div>
+    <h1>Dashboard de operación local</h1>
+    <p>Estado en tiempo real de la red Plantcarer IoT sobre WiFi/hotspot local para múltiples nodos ESP32-S3.</p>
+  </div>
+  <div class="tabs">
+    <span class="chip chip-neutral">24 h</span>
+    <span class="chip chip-info">7 días</span>
+    <span class="chip chip-neutral">30 días</span>
+  </div>
+</section>
+
+<section class="kpi-grid">
+  <article class="metric-card">
+    <p class="metric-label">Total de dispositivos</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ kpis.total_devices }}</div>
+      <span class="chip chip-info">multi-nodo</span>
+    </div>
+  </article>
+  <article class="metric-card success">
+    <p class="metric-label">En línea</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ kpis.online_devices }}</div>
+      <span class="subtle">de {{ kpis.total_devices }}</span>
+    </div>
+  </article>
+  <article class="metric-card danger">
+    <p class="metric-label">Alertas activas</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ kpis.active_alerts }}</div>
+      <span class="chip chip-danger">críticas y warning</span>
+    </div>
+  </article>
+  <article class="metric-card">
+    <p class="metric-label">Riegos activos</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ kpis.active_irrigations }}</div>
+      <span class="subtle">salidas activas</span>
+    </div>
+  </article>
+  <article class="metric-card">
+    <p class="metric-label">Consumo estimado</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ "%.1f"|format(kpis.estimated_water_liters) }} L</div>
+      <span class="subtle">instantáneo</span>
+    </div>
+  </article>
+</section>
+
+<section class="dashboard-main">
+  <div class="stack">
+    <div class="page-header-row">
+      <div>
+        <div class="eyebrow">Flota prioritaria</div>
+        <h2>Dispositivos prioritarios</h2>
+      </div>
+      <a class="ghost-btn" href="{{ url_for('devices.index') }}">Ver toda la flota</a>
+    </div>
+    {% if priority_cards %}
+    <div class="device-grid">
+      {% for card in priority_cards %}
+      <article class="device-card {% if card.alerts %}alert{% endif %}" data-device-card>
+        <div class="device-card-header">
+          <div>
+            <p class="eyebrow">{{ card.device.cluster }}</p>
+            <h3 class="device-name">{{ card.device.name }}</h3>
+            <p class="muted">{{ card.device.device_code }} · {{ card.device.location }}</p>
+          </div>
+          {{ status_chip(card.device.status) }}
+        </div>
+        {% if card.latest %}
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="metric-label">Humedad</span>
+            <strong>{{ "%.0f"|format(card.latest.soil_humidity_pct) }}%</strong>
+            <div class="progress {% if card.latest.soil_humidity_pct < card.config.humidity_threshold %}danger{% endif %}">
+              <span style="width: {{ card.latest.soil_humidity_pct }}%"></span>
+            </div>
+          </div>
+          <div class="stat-item">
+            <span class="metric-label">Temperatura</span>
+            <strong>{{ "%.1f"|format(card.latest.temperature_c) }} °C</strong>
+            <div class="progress warning"><span style="width: {{ [card.latest.temperature_c * 3, 100]|min }}%"></span></div>
+          </div>
+          <div class="stat-item">
+            <span class="metric-label">Luz</span>
+            <strong>{{ "%.0f"|format(card.latest.light_level_pct) }}%</strong>
+          </div>
+          <div class="stat-item">
+            <span class="metric-label">Agua</span>
+            <strong>{{ "%.0f"|format(card.latest.water_level_pct) ~ "%" if card.latest.water_level_pct is not none else "--" }}</strong>
+          </div>
+        </div>
+        <div class="row-between">
+          <div class="meta-row">
+            <span class="chip {{ 'chip-info' if card.latest.relay_on else 'chip-neutral' }}">Riego {{ 'activo' if card.latest.relay_on else 'inactivo' }}</span>
+            <span class="chip {{ 'chip-info' if card.latest.led_on else 'chip-neutral' }}">Luz {{ 'activa' if card.latest.led_on else 'off' }}</span>
+          </div>
+          <a class="secondary-btn" href="{{ url_for('devices.detail', device_code=card.device.device_code) }}">Abrir</a>
+        </div>
+        {% else %}
+        <p class="muted">Este nodo aún no reporta telemetría.</p>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+      <h3>Sin nodos reportando todavía</h3>
+      <p>Ejecuta el seed demo o envía telemetría desde un ESP32-S3 a <code>/api/v1/telemetry</code> para poblar el dashboard.</p>
+    </div>
+    {% endif %}
+
+    <div class="metric-strip">
+      <article class="chart-card">
+        <p class="metric-label">Humedad promedio del sistema</p>
+        <div class="metric-inline">
+          <div class="metric-value">
+            {% if analytics.humidity_avg %}
+            {{ "%.1f"|format((analytics.humidity_avg|sum) / (analytics.humidity_avg|length)) }}%
+            {% else %}
+            0.0%
+            {% endif %}
+          </div>
+        </div>
+        <div class="mini-bars">
+          {% for bar in analytics.humidity_bars %}
+          <div class="mini-bar" style="height: {{ bar }}%"></div>
+          {% endfor %}
+        </div>
+      </article>
+      <article class="chart-card">
+        <p class="metric-label">Frecuencia de alertas</p>
+        <div class="metric-inline">
+          <div class="metric-value">{{ kpis.active_alerts }}</div>
+          <span class="chip {{ 'chip-danger' if kpis.active_alerts else 'chip-success' }}">
+            {{ 'elevada' if kpis.active_alerts else 'estable' }}
+          </span>
+        </div>
+        <div class="mini-bars">
+          {% for bar in analytics.alert_bars %}
+          <div class="mini-bar alert" style="height: {{ bar }}%"></div>
+          {% endfor %}
+        </div>
+      </article>
+      <article class="chart-card">
+        <p class="metric-label">Eventos recientes</p>
+        <div class="stack">
+          {% for event in recent_events[:4] %}
+          <div>
+            <strong>{{ event.event_type.replace('_', ' ')|title }}</strong>
+            <div class="subtle">{{ event.description }}</div>
+          </div>
+          {% else %}
+          <p class="muted">Sin eventos aún.</p>
+          {% endfor %}
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <aside class="stack">
+    <div class="page-header-row">
+      <div>
+        <div class="eyebrow">Atención inmediata</div>
+        <h2>Alertas críticas</h2>
+      </div>
+      <span class="chip chip-danger">{{ critical_alerts|length }}</span>
+    </div>
+    {% for alert in critical_alerts %}
+    <article class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} active">
+      <div class="row-between">
+        <strong>{{ alert.title }}</strong>
+        {{ severity_chip(alert.severity) }}
+      </div>
+      <p class="muted">{{ alert.description }}</p>
+      <p class="metric-label">Acción recomendada</p>
+      <p>{{ alert.recommended_action }}</p>
+      <div class="subtle">{{ alert.created_at|relative_time }}</div>
+    </article>
+    {% else %}
+    <div class="empty-state">
+      <h3>Sin alertas activas</h3>
+      <p>La red no reporta incidentes pendientes en este momento.</p>
+    </div>
+    {% endfor %}
+  </aside>
+</section>
+{% endblock %}
+

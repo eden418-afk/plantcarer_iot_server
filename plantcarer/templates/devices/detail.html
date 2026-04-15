@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import severity_chip, status_chip, icon %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="breadcrumb">
+      <span>Dispositivos</span>
+      <span>/</span>
+      <span>{{ device.device_code }}</span>
+    </div>
+    <h1>Detalle del dispositivo: {{ device.name }}</h1>
+    <p>Nodo {{ device.device_code }} con telemetría viva, eventos recientes, actuadores y configuración remota pendiente.</p>
+  </div>
+  <div class="detail-actions">
+    <a class="secondary-btn" href="{{ url_for('settings.detail', device_code=device.device_code) }}">Editar configuración</a>
+    <a class="primary-btn" href="{{ url_for('history.index', device_code=device.device_code) }}">Ver historial</a>
+  </div>
+</section>
+
+<section class="summary-row">
+  <article class="summary-card">
+    <div class="metric-label">Estado</div>
+    {{ status_chip(device.status) }}
+    <strong>{{ "Conectado" if device.status == "online" else "Atención" if device.status == "warning" else "Offline" }}</strong>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Zona</div>
+    <strong>{{ device.zone or "--" }}</strong>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Última sincronización</div>
+    <strong>{{ summary.last_seen_relative }}</strong>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Batería del nodo</div>
+    <strong>{{ "%.0f"|format(device.battery_pct) ~ "%" if device.battery_pct is not none else "--" }}</strong>
+  </article>
+</section>
+
+{% if latest %}
+<section class="cards-grid">
+  <article class="summary-card">
+    <div class="metric-label">Humedad del suelo</div>
+    <strong>{{ "%.0f"|format(latest.soil_humidity_pct) }}%</strong>
+    <div class="progress"><span style="width: {{ latest.soil_humidity_pct }}%"></span></div>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Temperatura ambiente</div>
+    <strong>{{ "%.1f"|format(latest.temperature_c) }} °C</strong>
+    <div class="subtle">{{ "%+.1f"|format(summary.temperature_delta) }} vs muestra previa</div>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Nivel de luz</div>
+    <strong>{{ "%.0f"|format(latest.light_level_lux or latest.light_level_pct) }} {{ "lux" if latest.light_level_lux else "%" }}</strong>
+    <div class="subtle">Umbral {{ "%.0f"|format(config.light_threshold) }}%</div>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Depósito de agua</div>
+    <strong>{{ "%.0f"|format(latest.water_level_pct) ~ "%" if latest.water_level_pct is not none else "--" }}</strong>
+    {% if latest.water_level_pct is not none %}
+    <div class="progress {% if latest.water_level_pct <= 15 %}danger{% endif %}"><span style="width: {{ latest.water_level_pct }}%"></span></div>
+    {% endif %}
+  </article>
+</section>
+{% endif %}
+
+<section class="detail-layout">
+  <div class="stack">
+    <article class="chart-card">
+      <div class="row-between">
+        <div>
+          <div class="eyebrow">Tendencias de humedad y riego</div>
+          <h2>Últimas muestras del nodo</h2>
+        </div>
+        <span class="chip chip-info">{{ history|length }} lecturas</span>
+      </div>
+      <div class="chart-bars">
+        {% for bar in history_bars %}
+        <div class="chart-group">
+          <div class="chart-bar primary" style="height: {{ bar.humidity_height }}%"></div>
+          <div class="chart-bar secondary" style="height: {{ bar.relay_height }}%; opacity: {{ '1' if bar.relay_on else '.2' }}"></div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="chart-labels">
+        {% for bar in history_bars %}
+        <span>{{ bar.label }}</span>
+        {% endfor %}
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="row-between">
+        <div>
+          <div class="eyebrow">Actuadores del dispositivo</div>
+          <h2>Estado actual</h2>
+        </div>
+      </div>
+      <div class="metric-strip">
+        <div class="event-card">
+          <div class="row-between">
+            <div>
+              <div class="metric-label">Riego manual</div>
+              <strong>{{ "Activo" if summary.relay_state else "En espera" }}</strong>
+            </div>
+            <div class="toggle-pill {{ 'on' if summary.relay_state else '' }}"></div>
+          </div>
+        </div>
+        <div class="event-card">
+          <div class="row-between">
+            <div>
+              <div class="metric-label">Iluminación</div>
+              <strong>{{ "Activa" if summary.led_state else "Inactiva" }}</strong>
+            </div>
+            <div class="toggle-pill {{ 'on' if summary.led_state else '' }}"></div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </div>
+
+  <aside class="stack">
+    <article class="card">
+      <div class="row-between">
+        <div>
+          <div class="eyebrow">Registro de eventos</div>
+          <h2>Últimos eventos</h2>
+        </div>
+      </div>
+      {% for event in events %}
+      <div class="event-card">
+        <div class="metric-label">{{ event.created_at|datetime_local("%d %b · %H:%M") }}</div>
+        <strong>{{ event.event_type.replace("_", " ")|title }}</strong>
+        <p class="muted">{{ event.description }}</p>
+        <span class="chip chip-neutral">{{ event.source }}</span>
+      </div>
+      {% else %}
+      <p class="muted">No hay eventos registrados todavía.</p>
+      {% endfor %}
+    </article>
+
+    <article class="card panel-dark">
+      <div class="row-between">
+        <div>
+          <div class="eyebrow">Notas técnicas</div>
+          <h2>{{ device.device_code }}</h2>
+        </div>
+        {{ icon("document") }}
+      </div>
+      <p class="subtle">Firmware {{ device.firmware_version or "--" }}</p>
+      <pre class="code-block">{{ device.notes or "Sin notas técnicas." }}</pre>
+      <div class="stack">
+        <span class="chip {{ 'chip-warning' if config.pending_apply else 'chip-success' }}">
+          {{ "Configuración pendiente" if config.pending_apply else "Configuración aplicada" }}
+        </span>
+        {% for alert in active_alerts[:3] %}
+        {{ severity_chip(alert.severity) }}
+        {% endfor %}
+      </div>
+    </article>
+  </aside>
+</section>
+{% endblock %}
+

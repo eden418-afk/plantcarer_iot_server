@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="empty-state">
+  <h3>No hay dispositivos configurables todavía</h3>
+  <p>Envía telemetría a la API local o ejecuta el seed demo para crear nodos. Después podrás editar umbrales y tiempos desde esta vista.</p>
+  <a class="primary-btn" href="{{ url_for('devices.index') }}">Ir a dispositivos</a>
+</section>
+{% endblock %}

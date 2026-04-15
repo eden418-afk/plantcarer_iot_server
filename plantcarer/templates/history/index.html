@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import severity_chip %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="eyebrow">Historial y analítica</div>
+    <h1>Tendencias, eventos y correlaciones</h1>
+    <p>Explora telemetría histórica, eventos del sistema y patrones útiles para operar tu red local de riego automatizado.</p>
+  </div>
+  <div class="detail-actions">
+    <a class="ghost-btn" href="{{ url_for('reports.index') }}">Ir a reportes</a>
+    <a class="primary-btn" href="{{ url_for('reports.print_view') }}">Vista imprimible</a>
+  </div>
+</section>
+
+<form class="filter-bar" method="get" data-auto-submit>
+  <div class="field">
+    <label>Dispositivo</label>
+    <select name="device_code">
+      <option value="">Toda la red</option>
+      {% for device in devices %}
+      <option value="{{ device.device_code }}" {% if selected_device_code == device.device_code %}selected{% endif %}>{{ device.name }} · {{ device.device_code }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Ventana</label>
+    <select name="days">
+      <option value="1" {% if selected_days == 1 %}selected{% endif %}>24 horas</option>
+      <option value="7" {% if selected_days == 7 %}selected{% endif %}>7 días</option>
+      <option value="30" {% if selected_days == 30 %}selected{% endif %}>30 días</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Variable</label>
+    <select name="variable">
+      {% for key, label in variable_options %}
+      <option value="{{ key }}" {% if selected_variable == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Tipo de evento</label>
+    <select name="event_type">
+      {% for option in event_type_options %}
+      <option value="{{ option }}" {% if selected_event_type == option %}selected{% endif %}>{{ option.replace('_', ' ')|title if option != 'all' else 'Todos' }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="primary-btn" type="submit">Aplicar filtros</button>
+</form>
+
+<section class="metric-strip">
+  <article class="metric-card">
+    <p class="metric-label">Humedad promedio</p>
+    <div class="metric-value">{{ "%.1f"|format(metrics.avg_humidity) }}%</div>
+  </article>
+  <article class="metric-card warning">
+    <p class="metric-label">Temp. máxima</p>
+    <div class="metric-value">{{ "%.1f"|format(metrics.max_temperature) }} °C</div>
+  </article>
+  <article class="metric-card success">
+    <p class="metric-label">Vol. de riego</p>
+    <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_volume) }} L</div>
+  </article>
+  <article class="metric-card danger">
+    <p class="metric-label">Alertas</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ metrics.alerts_total }}</div>
+      <span class="subtle">resueltas: {{ metrics.alerts_resolved }}</span>
+    </div>
+  </article>
+</section>
+
+<section class="history-layout">
+  <article class="chart-card">
+    <div class="row-between">
+      <div>
+        <div class="eyebrow">Matriz de telemetría</div>
+        <h2>Comparativo por periodo</h2>
+      </div>
+    </div>
+    <div class="chart-bars">
+      {% for row in chart_rows %}
+      <div class="chart-group">
+        <div class="chart-bar primary" style="height: {{ row.primary_height }}%"></div>
+        <div class="chart-bar secondary" style="height: {{ row.secondary_height }}%"></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="chart-labels">
+      {% for row in chart_rows %}
+      <span>{{ row.label }}</span>
+      {% endfor %}
+    </div>
+  </article>
+
+  <aside class="panel-accent card">
+    <div class="eyebrow">Análisis operacional</div>
+    <h2>Lectura rápida</h2>
+    <p>{{ insight }}</p>
+    <div class="chip chip-success">basado en telemetría histórica</div>
+  </aside>
+</section>
+
+<section class="table-wrapper">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Fecha y hora</th>
+        <th>Tipo de evento</th>
+        <th>Descripción</th>
+        <th>Origen</th>
+        <th>Severidad</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event in events %}
+      <tr>
+        <td>{{ event.created_at|datetime_local("%d %b %Y · %H:%M") }}</td>
+        <td>{{ event.event_type.replace("_", " ")|title }}</td>
+        <td>{{ event.description }}</td>
+        <td>{{ event.source }}</td>
+        <td>
+          {% if event.severity %}
+          {{ severity_chip(event.severity) }}
+          {% else %}
+          <span class="chip chip-neutral">n/a</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="5">No hay eventos para el filtro actual.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

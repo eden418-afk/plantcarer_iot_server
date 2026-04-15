@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="eyebrow">Reportes</div>
+    <h1>Generar reporte de gestión</h1>
+    <p>Consolida telemetría, alertas y estabilidad de la instalación en una vista ejecutiva lista para imprimir o exportar como HTML.</p>
+  </div>
+  <div class="detail-actions no-print">
+    <form method="get" action="{{ url_for('reports.print_view') }}" target="_blank">
+      <input type="hidden" name="period" value="{{ period }}">
+      <input type="hidden" name="include_visuals" value="{{ 1 if include_visuals else 0 }}">
+      {% for option in selected_scopes %}
+      <input type="hidden" name="scope" value="{{ option }}">
+      {% endfor %}
+      <button class="ghost-btn" type="submit">Vista imprimible</button>
+    </form>
+    <form method="get" action="{{ url_for('reports.export_html') }}">
+      <input type="hidden" name="period" value="{{ period }}">
+      <input type="hidden" name="include_visuals" value="{{ 1 if include_visuals else 0 }}">
+      {% for option in selected_scopes %}
+      <input type="hidden" name="scope" value="{{ option }}">
+      {% endfor %}
+      <button class="primary-btn" type="submit">Exportar HTML</button>
+    </form>
+  </div>
+</section>
+
+<section class="report-layout">
+  <form class="stack" method="get">
+    <article class="card">
+      <div class="eyebrow">Configuración del reporte</div>
+      <h2>Parámetros</h2>
+      <div class="field">
+        <label>Periodo</label>
+        <select name="period">
+          <option value="weekly" {% if period == 'weekly' %}selected{% endif %}>Semanal</option>
+          <option value="monthly" {% if period == 'monthly' %}selected{% endif %}>Mensual</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Enfoque en cluster/zona</label>
+        <div class="checkbox-list">
+          {% for option in scope_options %}
+          <label class="check-item">
+            <input type="checkbox" name="scope" value="{{ option }}" {% if option in selected_scopes %}checked{% endif %}>
+            <span>{{ option }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="field">
+        <label>Recursos visuales</label>
+        <label class="check-item">
+          <input type="checkbox" name="include_visuals" value="1" {% if include_visuals %}checked{% endif %}>
+          <span>Incluir gráficas y bloques visuales</span>
+        </label>
+      </div>
+      <button class="primary-btn" type="submit">Actualizar vista previa</button>
+      <p class="subtle">PDF listo para una segunda iteración opcional con un motor dedicado. La primera versión entrega HTML imprimible local.</p>
+    </article>
+  </form>
+
+  <div class="report-preview">
+    <article class="doc-page">
+      <div class="brand">
+        <div class="brand-mark">PC</div>
+        <div>
+          <div class="brand-title">Plantcarer IoT</div>
+          <div class="brand-subtitle">Reporte ejecutivo local</div>
+        </div>
+      </div>
+      <h2 class="doc-title">Auditoría {{ "semanal" if period == "weekly" else "mensual" }} de la instalación</h2>
+      <div class="eyebrow">Ciclo de reporte · {{ cycle_label }}</div>
+      <div class="doc-divider"></div>
+
+      <section>
+        <div class="eyebrow">Resumen ejecutivo</div>
+        <blockquote class="doc-quote">{{ executive_summary }}</blockquote>
+      </section>
+
+      <section class="doc-grid">
+        <div>
+          <div class="metric-label">Eficiencia de agua</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_estimate) }} L</div>
+          <div class="progress success"><span style="width: {{ [metrics.irrigation_estimate * 8, 100]|min }}%"></span></div>
+        </div>
+        <div>
+          <div class="metric-label">Índice de estabilidad</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.stability_index) }}</div>
+          <div class="progress"><span style="width: {{ metrics.stability_index }}%"></span></div>
+        </div>
+      </section>
+
+      <section class="doc-grid" style="margin-top: 34px;">
+        <div>
+          <div class="eyebrow">Sectores con mejor rendimiento</div>
+          {% for device, score in top_performers %}
+          <div class="row-between" style="padding: 10px 0; border-bottom: 1px solid var(--outline);">
+            <span>{{ device.name }}</span>
+            <strong>{{ score }}</strong>
+          </div>
+          {% else %}
+          <p class="muted">Sin suficientes datos.</p>
+          {% endfor %}
+        </div>
+        <div>
+          <div class="eyebrow">Sectores con menor estabilidad</div>
+          {% for device, score in low_performers %}
+          <div class="row-between" style="padding: 10px 0; border-bottom: 1px solid var(--outline);">
+            <span>{{ device.name }}</span>
+            <strong>{{ score }}</strong>
+          </div>
+          {% else %}
+          <p class="muted">Sin suficientes datos.</p>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section style="margin-top: 36px;">
+        <div class="eyebrow">Resumen de incidentes críticos</div>
+        <div class="table-wrapper" style="box-shadow: none;">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Marca de tiempo</th>
+                <th>Elemento</th>
+                <th>Detalle</th>
+                <th>Severidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for incident in incidents %}
+              <tr>
+                <td>{{ incident.created_at|datetime_local("%d.%m.%Y · %H:%M") }}</td>
+                <td>{{ incident.title if incident.title is defined else incident.event_type.replace('_', ' ')|title }}</td>
+                <td>{{ incident.description }}</td>
+                <td>{{ incident.severity or "--" }}</td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="4">Sin incidentes en el periodo.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </article>
+  </div>
+</section>
+{% endblock %}

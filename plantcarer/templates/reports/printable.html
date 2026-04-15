@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} | Plantcarer IoT</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+  <main class="page">
+    <article class="doc-page">
+      <div class="brand">
+        <div class="brand-mark">PC</div>
+        <div>
+          <div class="brand-title">Plantcarer IoT</div>
+          <div class="brand-subtitle">Documento imprimible</div>
+        </div>
+      </div>
+      <h1 class="doc-title">Reporte {{ "semanal" if period == "weekly" else "mensual" }} de operación</h1>
+      <div class="eyebrow">Ciclo {{ cycle_label }}</div>
+      <div class="doc-divider"></div>
+      <p class="doc-quote">{{ executive_summary }}</p>
+      <section class="doc-grid">
+        <div>
+          <div class="metric-label">Humedad promedio</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.avg_humidity) }}%</div>
+        </div>
+        <div>
+          <div class="metric-label">Temperatura máxima</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.max_temperature) }} °C</div>
+        </div>
+        <div>
+          <div class="metric-label">Estimación de riego</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_estimate) }} L</div>
+        </div>
+        <div>
+          <div class="metric-label">Índice de estabilidad</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.stability_index) }}</div>
+        </div>
+      </section>
+      <section style="margin-top: 28px;">
+        <div class="eyebrow">Incidentes</div>
+        <div class="table-wrapper" style="box-shadow:none;">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Elemento</th>
+                <th>Descripción</th>
+                <th>Severidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for incident in incidents %}
+              <tr>
+                <td>{{ incident.created_at|datetime_local("%d/%m/%Y %H:%M") }}</td>
+                <td>{{ incident.title if incident.title is defined else incident.event_type.replace('_', ' ')|title }}</td>
+                <td>{{ incident.description }}</td>
+                <td>{{ incident.severity or "--" }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="4">Sin incidentes.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </article>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import severity_chip, status_chip %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="eyebrow">Dispositivos</div>
+    <h1>Inventario operativo de nodos</h1>
+    <p>Vista consolidada de estaciones ESP32-S3, su última sincronización, alertas activas y configuración pendiente.</p>
+  </div>
+</section>
+
+<form class="filter-bar" method="get">
+  <div class="field">
+    <label>Buscar</label>
+    <input type="text" name="q" value="{{ filters.q }}" placeholder="Código, zona o cluster">
+  </div>
+  <div class="field">
+    <label>Estado</label>
+    <select name="status">
+      <option value="all" {% if filters.status == 'all' %}selected{% endif %}>Todos</option>
+      <option value="online" {% if filters.status == 'online' %}selected{% endif %}>En línea</option>
+      <option value="warning" {% if filters.status == 'warning' %}selected{% endif %}>Atención</option>
+      <option value="offline" {% if filters.status == 'offline' %}selected{% endif %}>Fuera de línea</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Red local</label>
+    <input type="text" value="WiFi / hotspot" disabled>
+  </div>
+  <div class="field">
+    <label>Protocolo</label>
+    <input type="text" value="REST local" disabled>
+  </div>
+  <button class="primary-btn" type="submit">Aplicar filtros</button>
+</form>
+
+{% if devices %}
+<section class="device-grid" id="device-cards">
+  {% for device in devices %}
+  <article class="device-card {% if device.active_alerts %}alert{% endif %}" data-device-card>
+    <div class="device-card-header">
+      <div>
+        <p class="eyebrow">{{ device.cluster }}</p>
+        <h2 class="device-name">{{ device.name }}</h2>
+        <p class="muted">{{ device.device_code }} · {{ device.zone }}</p>
+      </div>
+      {{ status_chip(device.status) }}
+    </div>
+    <div class="stats-grid">
+      <div class="stat-item">
+        <span class="metric-label">Último sync</span>
+        <strong>{{ device.last_seen_at|datetime_local if device.last_seen_at else "Sin dato" }}</strong>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Batería</span>
+        <strong>{{ "%.0f"|format(device.battery_pct) ~ "%" if device.battery_pct is not none else "--" }}</strong>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Firmware</span>
+        <strong>{{ device.firmware_version or "--" }}</strong>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Aplicación remota</span>
+        <strong>{{ "Pendiente" if device.pending_apply else "Sin cola" }}</strong>
+      </div>
+    </div>
+    {% if device.current_telemetry %}
+    <div class="stats-grid">
+      <div class="stat-item">
+        <span class="metric-label">Humedad</span>
+        <strong>{{ "%.0f"|format(device.current_telemetry.soil_humidity_pct) }}%</strong>
+        <div class="progress"><span style="width: {{ device.current_telemetry.soil_humidity_pct }}%"></span></div>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Temperatura</span>
+        <strong>{{ "%.1f"|format(device.current_telemetry.temperature_c) }} °C</strong>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Luz</span>
+        <strong>{{ "%.0f"|format(device.current_telemetry.light_level_pct) }}%</strong>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Agua</span>
+        <strong>{{ "%.0f"|format(device.current_telemetry.water_level_pct) ~ "%" if device.current_telemetry.water_level_pct is not none else "--" }}</strong>
+      </div>
+    </div>
+    {% endif %}
+    <div class="row-between">
+      <div class="meta-row">
+        {% if device.active_alerts %}
+          {% for alert in device.active_alerts[:2] %}
+          {{ severity_chip(alert.severity) }}
+          {% endfor %}
+        {% else %}
+          <span class="chip chip-success">Sin alertas activas</span>
+        {% endif %}
+      </div>
+      <a class="primary-btn" href="{{ url_for('devices.detail', device_code=device.device_code) }}">Ver detalle</a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="empty-state">
+  <h3>No hay dispositivos que coincidan con el filtro</h3>
+  <p>Ajusta la búsqueda o registra nuevos nodos enviando telemetría a la API local. El sistema crea dispositivos automáticamente al primer reporte.</p>
+</section>
+{% endif %}
+{% endblock %}
+

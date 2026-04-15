@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import severity_chip %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="eyebrow">Centro de alertas</div>
+    <h1>Alertas activas del sistema</h1>
+    <p>Monitoreo priorizado de eventos de humedad, temperatura, reserva de agua y conectividad local.</p>
+  </div>
+  <div class="chip chip-danger">{{ stats.active_count }} activas</div>
+</section>
+
+<form class="filter-bar" method="get" data-auto-submit>
+  <div class="field">
+    <label>Severidad</label>
+    <select name="severity">
+      <option value="all" {% if filters.severity == 'all' %}selected{% endif %}>Todas</option>
+      <option value="critical" {% if filters.severity == 'critical' %}selected{% endif %}>Crítica</option>
+      <option value="warning" {% if filters.severity == 'warning' %}selected{% endif %}>Advertencia</option>
+      <option value="info" {% if filters.severity == 'info' %}selected{% endif %}>Info</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Cluster</label>
+    <select name="cluster">
+      <option value="all" {% if filters.cluster == 'all' %}selected{% endif %}>Todos</option>
+      {% for cluster in clusters %}
+      <option value="{{ cluster }}" {% if filters.cluster == cluster %}selected{% endif %}>{{ cluster }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label>Estado</label>
+    <select name="state">
+      <option value="active" {% if filters.state == 'active' %}selected{% endif %}>Activas</option>
+      <option value="resolved" {% if filters.state == 'resolved' %}selected{% endif %}>Resueltas</option>
+      <option value="all" {% if filters.state == 'all' %}selected{% endif %}>Todas</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Ventana</label>
+    <select name="hours">
+      <option value="24" {% if filters.hours == 24 %}selected{% endif %}>Últimas 24 horas</option>
+      <option value="72" {% if filters.hours == 72 %}selected{% endif %}>Últimos 3 días</option>
+      <option value="168" {% if filters.hours == 168 %}selected{% endif %}>Última semana</option>
+    </select>
+  </div>
+  <span class="secondary-btn">Autoactualiza al cambiar</span>
+</form>
+
+<section class="alert-list">
+  {% for alert in alerts %}
+  <article class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} {{ 'active' if alert.is_active else '' }}">
+    <div class="row-between">
+      <div>
+        <div class="eyebrow">{{ alert.device.cluster }} · {{ alert.device.zone }}</div>
+        <h2>{{ alert.title }}</h2>
+      </div>
+      {{ severity_chip(alert.severity) }}
+    </div>
+    <div class="alert-item-meta">
+      <span>{{ alert.created_at|relative_time }}</span>
+      <span>{{ alert.device.device_code }}</span>
+      {% if alert.resolved_at %}
+      <span>resuelta {{ alert.resolved_at|relative_time }}</span>
+      {% endif %}
+    </div>
+    <p>{{ alert.description }}</p>
+    <div class="field" style="padding: 16px;">
+      <label>Acción recomendada</label>
+      <div>{{ alert.recommended_action }}</div>
+    </div>
+    <div class="row-between">
+      <div class="meta-row">
+        <span class="chip chip-neutral">{{ alert.category.replace('_', ' ') }}</span>
+        <span class="chip {{ 'chip-warning' if alert.is_active else 'chip-success' }}">{{ 'Pendiente' if alert.is_active else 'Cerrada' }}</span>
+      </div>
+      <div class="alert-actions">
+        {% if alert.is_active %}
+        <form method="post" action="{{ url_for('alerts.resolve', alert_id=alert.id, severity=filters.severity, cluster=filters.cluster, state=filters.state, hours=filters.hours) }}">
+          <button class="primary-btn" type="submit">Confirmar</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <div class="empty-state">
+    <h3>Sin alertas para este filtro</h3>
+    <p>La red local no tiene incidencias que coincidan con la combinación seleccionada.</p>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="metric-strip">
+  <article class="chart-card">
+    <p class="metric-label">Rendimiento de respuesta</p>
+    <div class="metric-value">{{ "%.1f"|format(stats.average_resolution) }} min</div>
+    <p class="muted">Tiempo promedio para cerrar alertas resueltas.</p>
+  </article>
+  <article class="panel-accent card">
+    <p class="metric-label">Puntaje de salud de la flota</p>
+    <div class="metric-value">{{ stats.fleet_health }}</div>
+    <div class="progress success"><span style="width: {{ stats.fleet_health }}%"></span></div>
+  </article>
+</section>
+{% endblock %}
+

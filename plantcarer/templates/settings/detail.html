@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "partials/macros.html" import status_chip %}
+{% block content %}
+<section class="page-header">
+  <div>
+    <div class="breadcrumb">
+      <span>Configuración</span>
+      <span>/</span>
+      <span>{{ device.device_code }}</span>
+    </div>
+    <h1>Configuración remota: {{ device.name }}</h1>
+    <p>Ajusta umbrales de humedad y luz, duración de riego y tiempo de espera. Los cambios se guardan en cola y el nodo los toma en su siguiente sincronización.</p>
+  </div>
+  <div class="stack">
+    {{ status_chip(device.status) }}
+    <div class="subtle">Última aplicación conocida: {{ config.updated_at|datetime_local }}</div>
+  </div>
+</section>
+
+<section class="settings-layout">
+  <form class="stack" method="post">
+    <article class="card">
+      <div class="eyebrow">Parámetros de hidratación y luz</div>
+      <h2>Ajustes principales</h2>
+      <div class="field">
+        <div class="row-between">
+          <label>Umbral de humedad del suelo</label>
+          <span class="range-output" id="humidity-output">{{ "%.0f"|format(config.humidity_threshold) }}%</span>
+        </div>
+        <input data-range-output="humidity-output" data-suffix="%" type="range" min="0" max="100" name="humidity_threshold" value="{{ config.humidity_threshold }}">
+        <div class="meta-row">
+          <span class="subtle">Sequedad crítica</span>
+          <span class="subtle">Óptimo</span>
+          <span class="subtle">Saturado</span>
+        </div>
+      </div>
+      <div class="form-grid two">
+        <div class="field">
+          <label>Umbral de iluminación (%)</label>
+          <input type="number" min="0" max="100" name="light_threshold" value="{{ config.light_threshold }}">
+          <span class="subtle">Usado para el LED de iluminación complementaria.</span>
+        </div>
+        <div class="field">
+          <label>Estado de sincronización</label>
+          <input type="text" value="{{ 'Pendiente de aplicación' if config.pending_apply else 'Sin cola pendiente' }}" disabled>
+          <span class="subtle">El nodo confirma la aplicación vía <code>/config/applied</code>.</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="eyebrow">Lógica de ciclo y tiempos</div>
+      <h2>Ventanas de riego</h2>
+      <div class="form-grid two">
+        <div class="field">
+          <label>Duración de riego (ms)</label>
+          <input type="number" min="100" step="100" name="irrigation_on_ms" value="{{ config.irrigation_on_ms }}">
+        </div>
+        <div class="field">
+          <label>Tiempo de espera (ms)</label>
+          <input type="number" min="100" step="100" name="irrigation_wait_ms" value="{{ config.irrigation_wait_ms }}">
+        </div>
+      </div>
+      <div class="subtle">La lógica actual del firmware usa exactamente estos cuatro parámetros como fuente de control remoto.</div>
+    </article>
+
+    <div class="detail-actions">
+      <button class="primary-btn" type="submit">Guardar cambios</button>
+      <a class="ghost-btn" href="{{ url_for('devices.detail', device_code=device.device_code) }}">Volver al dispositivo</a>
+    </div>
+  </form>
+
+  <aside class="stack">
+    <article class="panel-accent card">
+      <div class="eyebrow">Aplicar cambios</div>
+      <h2>Cola de configuración</h2>
+      <p>Los parámetros se guardan en <code>device_configs</code> y se marcan con <code>pending_apply = true</code> hasta que el dispositivo los confirme.</p>
+      <div class="chip {{ 'chip-warning' if config.pending_apply else 'chip-success' }}">
+        {{ 'Pendiente de aplicación' if config.pending_apply else 'Sin cambios pendientes' }}
+      </div>
+    </article>
+    <article class="card">
+      <div class="eyebrow">Lógica del dispositivo</div>
+      <h2>Estado actual</h2>
+      <div class="stack">
+        <div class="row-between"><span>Último reporte</span><strong>{{ device.last_seen_at|relative_time if device.last_seen_at else "Sin dato" }}</strong></div>
+        <div class="row-between"><span>Firmware</span><strong>{{ device.firmware_version or "--" }}</strong></div>
+        <div class="row-between"><span>Humedad actual</span><strong>{{ "%.0f"|format(latest.soil_humidity_pct) ~ "%" if latest else "--" }}</strong></div>
+        <div class="row-between"><span>Luz actual</span><strong>{{ "%.0f"|format(latest.light_level_pct) ~ "%" if latest else "--" }}</strong></div>
+      </div>
+    </article>
+  </aside>
+</section>
+{% endblock %}
+

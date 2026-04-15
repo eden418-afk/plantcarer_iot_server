@@ -1,0 +1,77 @@
+{% from "partials/macros.html" import icon %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} | {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+</head>
+<body {% if auto_refresh_seconds %}data-refresh-seconds="{{ auto_refresh_seconds }}"{% endif %}>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">{{ icon("leaf") }}</div>
+        <div>
+          <div class="brand-title">{{ app_name }}</div>
+          <div class="brand-subtitle">Monitoreo local multi-nodo</div>
+        </div>
+      </div>
+      <nav class="sidebar-nav">
+        {% for item in navigation_items %}
+        <a class="nav-link {% if active_nav == item.key %}active{% endif %}" href="{{ url_for(item.endpoint) }}">
+          {{ icon(item.icon) }}
+          <span>{{ item.label }}</span>
+        </a>
+        {% endfor %}
+      </nav>
+      <div class="sidebar-cta">
+        <a class="primary-btn" href="{{ url_for('devices.index') }}">
+          {{ icon("plus") }}
+          <span>Registrar nodo</span>
+        </a>
+      </div>
+      <div class="sidebar-footer">
+        <p>ESP32-S3 · SQLite · Flask</p>
+        <p>Operación LAN / hotspot</p>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <form class="topbar-search" action="{{ topbar_search_action|default(url_for('devices.index')) }}" method="get">
+          {{ icon("search") }}
+          <input name="q" type="text" placeholder="{{ topbar_search_placeholder|default('Buscar dispositivos o telemetría...') }}" value="{{ topbar_search_value|default('') }}">
+        </form>
+        <div class="topbar-actions">
+          <span class="icon-button">{{ icon("bell") }}</span>
+          <span class="icon-button">{{ icon("help") }}</span>
+          <span class="icon-button">{{ icon("grid") }}</span>
+          <div class="profile-chip">
+            <div class="profile-avatar">PC</div>
+            <div>
+              <strong>Operación local</strong>
+              <span>Plantcarer IoT</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="page">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+</body>
+</html>
