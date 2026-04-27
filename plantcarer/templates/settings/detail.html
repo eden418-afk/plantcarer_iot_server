@@ -13,7 +13,7 @@
   </div>
   <div class="stack">
     {{ status_chip(device.status) }}
-    <div class="subtle">Última aplicación conocida: {{ config.updated_at|datetime_local }}</div>
+    <div class="subtle">Última confirmación conocida: {{ config.last_applied_at|datetime_local }}</div>
   </div>
 </section>
 
@@ -42,9 +42,14 @@
         </div>
         <div class="field">
           <label>Estado de sincronización</label>
-          <input type="text" value="{{ 'Pendiente de aplicación' if config.pending_apply else 'Sin cola pendiente' }}" disabled>
-          <span class="subtle">El nodo confirma la aplicación vía <code>/config/applied</code>.</span>
+          <input type="text" value="{{ config_sync.label }}" disabled>
+          <span class="subtle">El nodo confirma la aplicación vía <code>/config/applied</code> con <code>config_version</code>.</span>
         </div>
+      </div>
+      <div class="meta-row">
+        <span class="subtle">Servidor v{{ config_sync.current_version }}</span>
+        <span class="subtle">Confirmada v{{ config_sync.last_applied_version }}</span>
+        <span class="subtle">Nodo reporta v{{ config_sync.last_reported_version if config_sync.last_reported_version is not none else "--" }}</span>
       </div>
     </article>
 
@@ -73,11 +78,14 @@
   <aside class="stack">
     <article class="panel-accent card">
       <div class="eyebrow">Aplicar cambios</div>
-      <h2>Cola de configuración</h2>
-      <p>Los parámetros se guardan en <code>device_configs</code> y se marcan con <code>pending_apply = true</code> hasta que el dispositivo los confirme.</p>
-      <div class="chip {{ 'chip-warning' if config.pending_apply else 'chip-success' }}">
-        {{ 'Pendiente de aplicación' if config.pending_apply else 'Sin cambios pendientes' }}
+      <h2>Revisión de configuración</h2>
+      <p>Los parámetros quedan versionados en <code>device_configs</code>. El servidor conserva la revisión objetivo y la última versión confirmada por el nodo.</p>
+      <div class="chip {{ 'chip-danger' if config_sync.tone == 'danger' else 'chip-warning' if config_sync.tone == 'warning' else 'chip-success' }}">
+        {{ config_sync.label }}
       </div>
+      {% if config_sync.effective_differences %}
+      <div class="subtle">Diferencias efectivas detectadas: {{ config_sync.effective_differences|join(", ") }}.</div>
+      {% endif %}
     </article>
     <article class="card">
       <div class="eyebrow">Lógica del dispositivo</div>
@@ -85,11 +93,16 @@
       <div class="stack">
         <div class="row-between"><span>Último reporte</span><strong>{{ device.last_seen_at|relative_time if device.last_seen_at else "Sin dato" }}</strong></div>
         <div class="row-between"><span>Firmware</span><strong>{{ device.firmware_version or "--" }}</strong></div>
+        <div class="row-between"><span>Revisión objetivo</span><strong>v{{ config_sync.current_version }}</strong></div>
+        <div class="row-between"><span>Última versión confirmada</span><strong>v{{ config_sync.last_applied_version }}</strong></div>
+        <div class="row-between"><span>Última versión reportada</span><strong>{{ "v" ~ config_sync.last_reported_version if config_sync.last_reported_version is not none else "--" }}</strong></div>
+        <div class="row-between"><span>Resultado de aplicación</span><strong>{{ config.last_apply_result or "--" }}</strong></div>
+        <div class="row-between"><span>Última confirmación</span><strong>{{ config.last_applied_at|datetime_local }}</strong></div>
         <div class="row-between"><span>Humedad actual</span><strong>{{ "%.0f"|format(latest.soil_humidity_pct) ~ "%" if latest else "--" }}</strong></div>
         <div class="row-between"><span>Luz actual</span><strong>{{ "%.0f"|format(latest.light_level_pct) ~ "%" if latest else "--" }}</strong></div>
       </div>
+      <div class="subtle">{{ config.last_apply_message or "Sin mensaje de sincronización." }}</div>
     </article>
   </aside>
 </section>
 {% endblock %}
-

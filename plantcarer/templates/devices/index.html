@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import severity_chip, status_chip %}
+{% from "partials/macros.html" import config_sync_chip, severity_chip, status_chip %}
 {% block content %}
 <section class="page-header">
   <div>
@@ -60,8 +60,9 @@
         <strong>{{ device.firmware_version or "--" }}</strong>
       </div>
       <div class="stat-item">
-        <span class="metric-label">Aplicación remota</span>
-        <strong>{{ "Pendiente" if device.pending_apply else "Sin cola" }}</strong>
+        <span class="metric-label">Config remota</span>
+        <strong>v{{ device.config_sync.current_version }}</strong>
+        <div class="subtle">confirmada v{{ device.config_sync.last_applied_version }}</div>
       </div>
     </div>
     {% if device.current_telemetry %}
@@ -87,6 +88,7 @@
     {% endif %}
     <div class="row-between">
       <div class="meta-row">
+        {{ config_sync_chip(device.config_sync) }}
         {% if device.active_alerts %}
           {% for alert in device.active_alerts[:2] %}
           {{ severity_chip(alert.severity) }}
@@ -96,6 +98,12 @@
         {% endif %}
       </div>
       <a class="primary-btn" href="{{ url_for('devices.detail', device_code=device.device_code) }}">Ver detalle</a>
+    </div>
+    <div class="subtle">
+      Nodo {{ "v" ~ device.config_sync.last_reported_version if device.config_sync.last_reported_version is not none else "sin versión reportada" }}
+      {% if device.config_sync.effective_differences %}
+      · diferencias: {{ device.config_sync.effective_differences|join(", ") }}
+      {% endif %}
     </div>
   </article>
   {% endfor %}
@@ -107,4 +115,3 @@
 </section>
 {% endif %}
 {% endblock %}
-

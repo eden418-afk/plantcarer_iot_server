@@ -98,7 +98,15 @@ def ensure_device(session: Session, device_code: str) -> Device:
 def get_or_create_config(session: Session, device: Device) -> DeviceConfig:
     if device.config is not None:
         return device.config
-    config = DeviceConfig(device=device, **DEFAULT_CONFIG)
+    config = DeviceConfig(
+        device=device,
+        config_version=1,
+        last_applied_version=1,
+        last_applied_at=utcnow(),
+        last_apply_result="assumed",
+        last_apply_message="Configuración base inicial asumida como vigente.",
+        **DEFAULT_CONFIG,
+    )
     session.add(config)
     session.flush()
     return config

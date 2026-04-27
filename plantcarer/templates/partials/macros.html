@@ -89,3 +89,8 @@
 </span>
 {%- endmacro %}
 
+{% macro config_sync_chip(sync) -%}
+<span class="chip {{ 'chip-success' if sync.tone == 'success' else 'chip-danger' if sync.tone == 'danger' else 'chip-warning' if sync.tone == 'warning' else 'chip-info' }}">
+  {{ sync.label }}
+</span>
+{%- endmacro %}

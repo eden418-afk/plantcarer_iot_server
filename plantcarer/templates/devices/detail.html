@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import severity_chip, status_chip, icon %}
+{% from "partials/macros.html" import config_sync_chip, severity_chip, status_chip, icon %}
 {% block content %}
 <section class="page-header">
   <div>
@@ -34,6 +34,11 @@
   <article class="summary-card">
     <div class="metric-label">Batería del nodo</div>
     <strong>{{ "%.0f"|format(device.battery_pct) ~ "%" if device.battery_pct is not none else "--" }}</strong>
+  </article>
+  <article class="summary-card">
+    <div class="metric-label">Config remota</div>
+    {{ config_sync_chip(config_sync) }}
+    <strong>Servidor v{{ config_sync.current_version }}</strong>
   </article>
 </section>
 
@@ -87,6 +92,34 @@
         <span>{{ bar.label }}</span>
         {% endfor %}
       </div>
+    </article>
+
+    <article class="card">
+      <div class="row-between">
+        <div>
+          <div class="eyebrow">Sincronización de configuración</div>
+          <h2>Estado de revisión</h2>
+        </div>
+        {{ config_sync_chip(config_sync) }}
+      </div>
+      <div class="metric-strip">
+        <div class="event-card">
+          <div class="metric-label">Versión objetivo</div>
+          <strong>v{{ config_sync.current_version }}</strong>
+        </div>
+        <div class="event-card">
+          <div class="metric-label">Última confirmada</div>
+          <strong>v{{ config_sync.last_applied_version }}</strong>
+        </div>
+        <div class="event-card">
+          <div class="metric-label">Versión del nodo</div>
+          <strong>{{ "v" ~ config_sync.last_reported_version if config_sync.last_reported_version is not none else "--" }}</strong>
+        </div>
+      </div>
+      <div class="subtle">{{ config.last_apply_message or "Sin mensaje de sincronización." }}</div>
+      {% if config_sync.effective_differences %}
+      <div class="subtle">Diferencias efectivas detectadas: {{ config_sync.effective_differences|join(", ") }}.</div>
+      {% endif %}
     </article>
 
     <article class="card">
@@ -150,8 +183,9 @@
       <p class="subtle">Firmware {{ device.firmware_version or "--" }}</p>
       <pre class="code-block">{{ device.notes or "Sin notas técnicas." }}</pre>
       <div class="stack">
-        <span class="chip {{ 'chip-warning' if config.pending_apply else 'chip-success' }}">
-          {{ "Configuración pendiente" if config.pending_apply else "Configuración aplicada" }}
+        {{ config_sync_chip(config_sync) }}
+        <span class="chip chip-neutral">
+          Nodo {{ "v" ~ config_sync.last_reported_version if config_sync.last_reported_version is not none else "sin versión" }}
         </span>
         {% for alert in active_alerts[:3] %}
         {{ severity_chip(alert.severity) }}
@@ -161,4 +195,3 @@
   </aside>
 </section>
 {% endblock %}
-

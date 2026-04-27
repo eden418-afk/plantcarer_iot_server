@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, severity_chip, status_chip %}
+{% from "partials/macros.html" import config_sync_chip, icon, severity_chip, status_chip %}
 {% block content %}
 <section class="page-header">
   <div>
@@ -48,6 +48,15 @@
     <div class="metric-inline">
       <div class="metric-value">{{ "%.1f"|format(kpis.estimated_water_liters) }} L</div>
       <span class="subtle">instantáneo</span>
+    </div>
+  </article>
+  <article class="metric-card {{ 'danger' if kpis.config_attention else '' }}">
+    <p class="metric-label">Sincronización config</p>
+    <div class="metric-inline">
+      <div class="metric-value">{{ kpis.config_attention }}</div>
+      <span class="chip {{ 'chip-danger' if kpis.config_attention else 'chip-success' }}">
+        {{ 'requieren revisión' if kpis.config_attention else 'estable' }}
+      </span>
     </div>
   </article>
 </section>
@@ -100,8 +109,14 @@
           <div class="meta-row">
             <span class="chip {{ 'chip-info' if card.latest.relay_on else 'chip-neutral' }}">Riego {{ 'activo' if card.latest.relay_on else 'inactivo' }}</span>
             <span class="chip {{ 'chip-info' if card.latest.led_on else 'chip-neutral' }}">Luz {{ 'activa' if card.latest.led_on else 'off' }}</span>
+            {{ config_sync_chip(card.config_sync) }}
           </div>
           <a class="secondary-btn" href="{{ url_for('devices.detail', device_code=card.device.device_code) }}">Abrir</a>
+        </div>
+        <div class="subtle">
+          Servidor v{{ card.config_sync.current_version }}
+          · confirmada v{{ card.config_sync.last_applied_version }}
+          · nodo {{ "v" ~ card.config_sync.last_reported_version if card.config_sync.last_reported_version is not none else "sin versión" }}
         </div>
         {% else %}
         <p class="muted">Este nodo aún no reporta telemetría.</p>
@@ -192,4 +207,3 @@
   </aside>
 </section>
 {% endblock %}
-
