@@ -1,10 +1,15 @@
 {% extends "base.html" %}
+{% from "partials/macros.html" import icon, severity_chip %}
 {% block content %}
 <section class="page-header">
   <div>
-    <div class="eyebrow">Reportes</div>
-    <h1>Generar reporte de gestión</h1>
-    <p>Consolida telemetría, alertas y estabilidad de la instalación en una vista ejecutiva lista para imprimir o exportar como HTML.</p>
+    <div class="breadcrumb">
+      <span>Reportes</span>
+      <span>/</span>
+      <span>{{ "Semanal" if period == "weekly" else "Mensual" }}</span>
+    </div>
+    <h1>Reporte ejecutivo local</h1>
+    <p>Consolida telemetría real del firmware: humedad, luz, temperatura, actividad del relay, LED, alertas y estabilidad de la instalación.</p>
   </div>
   <div class="detail-actions no-print">
     <form method="get" action="{{ url_for('reports.print_view') }}" target="_blank">
@@ -13,7 +18,7 @@
       {% for option in selected_scopes %}
       <input type="hidden" name="scope" value="{{ option }}">
       {% endfor %}
-      <button class="ghost-btn" type="submit">Vista imprimible</button>
+      <button class="secondary-btn" type="submit">{{ icon("document") }} Vista imprimible</button>
     </form>
     <form method="get" action="{{ url_for('reports.export_html') }}">
       <input type="hidden" name="period" value="{{ period }}">
@@ -21,9 +26,55 @@
       {% for option in selected_scopes %}
       <input type="hidden" name="scope" value="{{ option }}">
       {% endfor %}
-      <button class="primary-btn" type="submit">Exportar HTML</button>
+      <button class="primary-btn" type="submit">{{ icon("document") }} Exportar HTML</button>
     </form>
   </div>
+</section>
+
+<section class="cards-grid">
+  <article class="summary-card metric-spotlight humidity">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("droplet") }}</span>
+      <div>
+        <div class="metric-label">Humedad promedio</div>
+        <strong>{{ "%.1f"|format(metrics.avg_humidity) }}%</strong>
+      </div>
+    </div>
+    <div class="subtle">{{ metrics.sample_count }} lecturas en {{ metrics.device_count }} nodos.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight light">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("sun") }}</span>
+      <div>
+        <div class="metric-label">Luz promedio</div>
+        <strong>{{ "%.1f"|format(metrics.avg_light) }}%</strong>
+      </div>
+    </div>
+    <div class="subtle">LED activo en {{ metrics.led_on_count }} muestras.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight temperature">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("thermometer") }}</span>
+      <div>
+        <div class="metric-label">Temperatura máxima</div>
+        <strong>{{ "%.1f"|format(metrics.max_temperature) }} °C</strong>
+      </div>
+    </div>
+    <div class="subtle">Valor máximo reportado por DS18B20.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight cycle">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("sync") }}</span>
+      <div>
+        <div class="metric-label">Actividad de riego</div>
+        <strong>{{ "%.1f"|format(metrics.irrigation_activity_pct) }}%</strong>
+      </div>
+    </div>
+    <div class="subtle">Relay activo en {{ metrics.relay_on_count }} muestras.</div>
+  </article>
 </section>
 
 <section class="report-layout">
@@ -46,6 +97,8 @@
             <input type="checkbox" name="scope" value="{{ option }}" {% if option in selected_scopes %}checked{% endif %}>
             <span>{{ option }}</span>
           </label>
+          {% else %}
+          <div class="muted">No hay clusters o zonas registradas.</div>
           {% endfor %}
         </div>
       </div>
@@ -57,21 +110,31 @@
         </label>
       </div>
       <button class="primary-btn" type="submit">Actualizar vista previa</button>
-      <p class="subtle">PDF listo para una segunda iteración opcional con un motor dedicado. La primera versión entrega HTML imprimible local.</p>
+    </article>
+
+    <article class="panel-accent card">
+      <div class="eyebrow">Índice de estabilidad</div>
+      <h2>{{ "%.1f"|format(metrics.stability_index) }}</h2>
+      <div class="progress success"><span style="width: {{ metrics.stability_index }}%"></span></div>
+      <p>Calculado con la variación de humedad y penalización operativa por alertas activas.</p>
     </article>
   </form>
 
   <div class="report-preview">
-    <article class="doc-page">
-      <div class="brand">
-        <div class="brand-mark">PC</div>
-        <div>
-          <div class="brand-title">Plantcarer IoT</div>
-          <div class="brand-subtitle">Reporte ejecutivo local</div>
+    <article class="doc-page report-doc-page">
+      <header class="report-doc-header">
+        <div class="brand">
+          <div class="brand-mark">{{ icon("leaf") }}</div>
+          <div>
+            <div class="brand-title">Plantcarer IoT</div>
+            <div class="brand-subtitle">Reporte ejecutivo local</div>
+          </div>
         </div>
-      </div>
-      <h2 class="doc-title">Auditoría {{ "semanal" if period == "weekly" else "mensual" }} de la instalación</h2>
-      <div class="eyebrow">Ciclo de reporte · {{ cycle_label }}</div>
+        <span class="chip chip-info">{{ cycle_label }}</span>
+      </header>
+
+      <h2 class="doc-title">Auditoría {{ "semanal" if period == "weekly" else "mensual" }} de operación</h2>
+      <div class="eyebrow">{{ days }} días · {{ metrics.device_count }} dispositivos · {{ metrics.sample_count }} lecturas</div>
       <div class="doc-divider"></div>
 
       <section>
@@ -79,24 +142,34 @@
         <blockquote class="doc-quote">{{ executive_summary }}</blockquote>
       </section>
 
-      <section class="doc-grid">
+      {% if include_visuals %}
+      <section class="report-doc-metrics">
         <div>
-          <div class="metric-label">Eficiencia de agua</div>
-          <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_estimate) }} L</div>
-          <div class="progress success"><span style="width: {{ [metrics.irrigation_estimate * 8, 100]|min }}%"></span></div>
+          <span class="metric-icon">{{ icon("droplet") }}</span>
+          <div class="metric-label">Humedad</div>
+          <strong>{{ "%.1f"|format(metrics.avg_humidity) }}%</strong>
+          <div class="progress"><span style="width: {{ metrics.avg_humidity }}%"></span></div>
         </div>
         <div>
-          <div class="metric-label">Índice de estabilidad</div>
-          <div class="metric-value">{{ "%.1f"|format(metrics.stability_index) }}</div>
-          <div class="progress"><span style="width: {{ metrics.stability_index }}%"></span></div>
+          <span class="metric-icon">{{ icon("sun") }}</span>
+          <div class="metric-label">Luz</div>
+          <strong>{{ "%.1f"|format(metrics.avg_light) }}%</strong>
+          <div class="progress success"><span style="width: {{ metrics.avg_light }}%"></span></div>
+        </div>
+        <div>
+          <span class="metric-icon">{{ icon("sync") }}</span>
+          <div class="metric-label">Relay activo</div>
+          <strong>{{ "%.1f"|format(metrics.irrigation_activity_pct) }}%</strong>
+          <div class="progress warning"><span style="width: {{ metrics.irrigation_activity_pct }}%"></span></div>
         </div>
       </section>
+      {% endif %}
 
-      <section class="doc-grid" style="margin-top: 34px;">
+      <section class="doc-grid report-doc-section">
         <div>
           <div class="eyebrow">Sectores con mejor rendimiento</div>
           {% for device, score in top_performers %}
-          <div class="row-between" style="padding: 10px 0; border-bottom: 1px solid var(--outline);">
+          <div class="row-between report-doc-row">
             <span>{{ device.name }}</span>
             <strong>{{ score }}</strong>
           </div>
@@ -107,7 +180,7 @@
         <div>
           <div class="eyebrow">Sectores con menor estabilidad</div>
           {% for device, score in low_performers %}
-          <div class="row-between" style="padding: 10px 0; border-bottom: 1px solid var(--outline);">
+          <div class="row-between report-doc-row">
             <span>{{ device.name }}</span>
             <strong>{{ score }}</strong>
           </div>
@@ -117,9 +190,15 @@
         </div>
       </section>
 
-      <section style="margin-top: 36px;">
-        <div class="eyebrow">Resumen de incidentes críticos</div>
-        <div class="table-wrapper" style="box-shadow: none;">
+      <section class="report-doc-section">
+        <div class="row-between">
+          <div>
+            <div class="eyebrow">Incidentes críticos</div>
+            <h2>Alertas y eventos del periodo</h2>
+          </div>
+          <span class="chip {{ 'chip-danger' if metrics.active_alerts else 'chip-success' }}">{{ metrics.active_alerts }} activas</span>
+        </div>
+        <div class="table-wrapper embedded-table report-doc-table">
           <table class="table">
             <thead>
               <tr>
@@ -133,9 +212,15 @@
               {% for incident in incidents %}
               <tr>
                 <td>{{ incident.created_at|datetime_local("%d.%m.%Y · %H:%M") }}</td>
-                <td>{{ incident.title if incident.title is defined else incident.event_type.replace('_', ' ')|title }}</td>
+                <td>{{ incident.title if incident.title is defined else incident.event_type.replace("_", " ")|title }}</td>
                 <td>{{ incident.description }}</td>
-                <td>{{ incident.severity or "--" }}</td>
+                <td>
+                  {% if incident.severity %}
+                  {{ severity_chip(incident.severity) }}
+                  {% else %}
+                  <span class="chip chip-neutral">n/a</span>
+                  {% endif %}
+                </td>
               </tr>
               {% else %}
               <tr>

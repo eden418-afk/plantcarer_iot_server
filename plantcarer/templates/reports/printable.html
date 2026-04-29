@@ -26,12 +26,20 @@
           <div class="metric-value">{{ "%.1f"|format(metrics.avg_humidity) }}%</div>
         </div>
         <div>
+          <div class="metric-label">Luz promedio</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.avg_light) }}%</div>
+        </div>
+        <div>
           <div class="metric-label">Temperatura máxima</div>
           <div class="metric-value">{{ "%.1f"|format(metrics.max_temperature) }} °C</div>
         </div>
         <div>
-          <div class="metric-label">Estimación de riego</div>
-          <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_estimate) }} L</div>
+          <div class="metric-label">Actividad de riego</div>
+          <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_activity_pct) }}%</div>
+        </div>
+        <div>
+          <div class="metric-label">Relay activo</div>
+          <div class="metric-value">{{ metrics.relay_on_count }}</div>
         </div>
         <div>
           <div class="metric-label">Índice de estabilidad</div>
@@ -69,4 +77,3 @@
   </main>
 </body>
 </html>
-

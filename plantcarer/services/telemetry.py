@@ -30,6 +30,15 @@ def _coerce_float(value: Any, field: str, minimum: float | None = None, maximum:
     return numeric
 
 
+def _coerce_temperature_c(value: Any, field: str = "temperature_c") -> float:
+    numeric = _coerce_float(value, field, -127, 125)
+    if numeric <= -100:
+        return numeric
+    if numeric < -55:
+        raise ValueError(f"El campo '{field}' debe ser >= -55 o usar un valor de error <= -100.")
+    return numeric
+
+
 def _coerce_bool(value: Any, field: str) -> bool:
     if isinstance(value, bool):
         return value
@@ -56,7 +65,7 @@ def validate_telemetry_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "device_code": device_code,
         "soil_humidity_pct": _coerce_float(payload.get("soil_humidity_pct"), "soil_humidity_pct", 0, 100),
         "light_level_pct": _coerce_float(payload.get("light_level_pct"), "light_level_pct", 0, 100),
-        "temperature_c": _coerce_float(payload.get("temperature_c"), "temperature_c", -55, 125),
+        "temperature_c": _coerce_temperature_c(payload.get("temperature_c"), "temperature_c"),
         "relay_on": _coerce_bool(payload.get("relay_on"), "relay_on"),
         "led_on": _coerce_bool(payload.get("led_on"), "led_on"),
         "timestamp": parse_iso_datetime(payload.get("timestamp")),
@@ -76,6 +85,91 @@ def validate_telemetry_payload(payload: dict[str, Any]) -> dict[str, Any]:
     return validated
 
 
+def _expected_effective_config(config: DeviceConfig) -> dict[str, int]:
+    return {
+        "config_version": int(config.config_version),
+        "humidity_threshold": int(round(config.humidity_threshold)),
+        "light_threshold": int(round(config.light_threshold)),
+        "irrigation_on_ms": int(config.irrigation_on_ms),
+        "irrigation_wait_ms": int(config.irrigation_wait_ms),
+    }
+
+
+def _reported_config_version(payload: dict[str, Any]) -> int | None:
+    value = payload.get("config_version_applied")
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _reported_effective_config(payload: dict[str, Any]) -> dict[str, int] | None:
+    config_node = payload.get("effective_config")
+    if not isinstance(config_node, dict):
+        return None
+    try:
+        return {
+            "config_version": int(config_node.get("config_version", payload.get("config_version_applied"))),
+            "humidity_threshold": int(config_node["humidity_threshold"]),
+            "light_threshold": int(config_node["light_threshold"]),
+            "irrigation_on_ms": int(config_node["irrigation_on_ms"]),
+            "irrigation_wait_ms": int(config_node["irrigation_wait_ms"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _telemetry_confirms_target_config(config: DeviceConfig, payload: dict[str, Any]) -> bool:
+    reported_version = _reported_config_version(payload)
+    if reported_version != config.config_version:
+        return False
+    expected = _expected_effective_config(config)
+    reported = _reported_effective_config(payload)
+    if reported is None:
+        return False
+    return all(reported.get(key) == expected.get(key) for key in expected)
+
+
+def reconcile_config_from_telemetry(
+    session: Session,
+    device: Device,
+    config: DeviceConfig,
+    payload: dict[str, Any],
+    *,
+    observed_at,
+) -> bool:
+    if not _telemetry_confirms_target_config(config, payload):
+        return False
+
+    already_current = (
+        not config.pending_apply
+        and config.last_applied_version == config.config_version
+        and config.last_apply_result == "ok"
+    )
+    config.pending_apply = False
+    config.last_applied_version = config.config_version
+    config.last_applied_at = observed_at
+    config.last_apply_result = "ok"
+    config.desired_state_json = None
+    config.last_apply_message = f"El nodo reporto por telemetria la revision v{config.config_version} en operacion."
+
+    if already_current:
+        return False
+
+    _record_event(
+        session,
+        device,
+        "config_reconciled",
+        f"El servidor reconcilio la revision v{config.config_version} usando la telemetria del nodo.",
+        "system",
+        severity="info",
+        payload={"config_version": config.config_version, "observed_at": observed_at.isoformat()},
+    )
+    return True
+
+
 def ensure_device(session: Session, device_code: str) -> Device:
     device = session.execute(select(Device).where(Device.device_code == device_code)).scalar_one_or_none()
     if device:
@@ -88,6 +182,25 @@ def ensure_device(session: Session, device_code: str) -> Device:
         location="LAN / WiFi local",
         status="online",
         notes="Nodo registrado automáticamente desde la API de telemetría.",
+    )
+    session.add(device)
+    session.flush()
+    get_or_create_config(session, device)
+    return device
+
+
+def ensure_device(session: Session, device_code: str) -> Device:
+    device = session.execute(select(Device).where(Device.device_code == device_code)).scalar_one_or_none()
+    if device:
+        return device
+    device = Device(
+        device_code=device_code,
+        name=device_code,
+        zone=None,
+        cluster=None,
+        location=None,
+        status="online",
+        notes=None,
     )
     session.add(device)
     session.flush()
@@ -201,13 +314,8 @@ def _sync_alert(
 
 def refresh_device_status(session: Session, device: Device, offline_after_minutes: int) -> None:
     cutoff = utcnow() - timedelta(minutes=offline_after_minutes)
-    active_alerts = session.execute(
-        select(Alert).where(Alert.device_id == device.id, Alert.is_active.is_(True))
-    ).scalars().all()
     if device.last_seen_at is None or device.last_seen_at < cutoff:
         device.status = "offline"
-    elif any(alert.severity in {"critical", "warning"} for alert in active_alerts):
-        device.status = "warning"
     else:
         device.status = "online"
 
@@ -347,6 +455,13 @@ def ingest_telemetry(
         device.battery_pct = validated["battery_pct"]
     if validated["firmware_version"] is not None:
         device.firmware_version = validated["firmware_version"]
+    reconcile_config_from_telemetry(
+        session,
+        device,
+        config,
+        payload,
+        observed_at=telemetry.recorded_at,
+    )
 
     evaluate_alerts(
         session,

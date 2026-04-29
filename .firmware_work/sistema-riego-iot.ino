@@ -15,7 +15,7 @@
 const char* WIFI_SSID = "YOUR_WIFI_SSID";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* SERVER_BASE_URL = "http://192.168.137.1:5000";
-const char* DEVICE_CODE = "STATION_A1_PRO";
+const char* DEVICE_CODE = "STATION_API_TEST";
 const char* FIRMWARE_VERSION = "1.0.0";
 
 const unsigned long WIFI_RETRY_INTERVAL_MS = 5000;
@@ -138,14 +138,20 @@ uint8_t consecutiveSyncFailures = 0;
 // =========================
 // Helpers
 // =========================
-int leerHumedadPorcentaje() {
-  int lectura = analogRead(pinSensorHumedad);
+int leerHumedadRaw() {
+  return analogRead(pinSensorHumedad);
+}
+
+int humedadPorcentajeDesdeRaw(int lectura) {
   int porcentaje = map(lectura, HUMEDAD_SECO, HUMEDAD_MOJADO, 0, 100);
   return constrain(porcentaje, 0, 100);
 }
 
-int leerLuzPorcentaje() {
-  int lectura = analogRead(pinSensorLuz);
+int leerLuzRaw() {
+  return analogRead(pinSensorLuz);
+}
+
+int luzPorcentajeDesdeRaw(int lectura) {
   int porcentaje = map(lectura, LUZ_OSCURO, LUZ_CLARO, 0, 100);
   return constrain(porcentaje, 0, 100);
 }
@@ -685,7 +691,7 @@ bool fetchPendingConfig() {
   return true;
 }
 
-bool postTelemetry(int humedad, int luz, float temperatura) {
+bool postTelemetry(int humedad, int luz, float temperatura, int humedadRaw, int luzRaw) {
   if (WiFi.status() != WL_CONNECTED) {
     return false;
   }
@@ -699,9 +705,13 @@ bool postTelemetry(int humedad, int luz, float temperatura) {
   doc["device_code"] = DEVICE_CODE;
   doc["firmware_version"] = FIRMWARE_VERSION;
   doc["soil_humidity_pct"] = humedad;
+  doc["soil_humidity_raw"] = humedadRaw;
   doc["light_level_pct"] = luz;
+  doc["light_level_raw"] = luzRaw;
   doc["temperature_c"] = temperatura;
   doc["relay_on"] = relayOn;
+  doc["waiting"] = waiting;
+  doc["irrigation_state"] = relayOn ? "on" : (waiting ? "wait" : "off");
   doc["led_on"] = digitalRead(pinLED) == HIGH;
   doc["water_level_pct"] = nullptr;
   doc["battery_pct"] = nullptr;
@@ -759,7 +769,7 @@ bool postTelemetry(int humedad, int luz, float temperatura) {
   return fetchPendingConfig();
 }
 
-void handleSyncTasks(int humedad, int luz, float temperatura) {
+void handleSyncTasks(int humedad, int luz, float temperatura, int humedadRaw, int luzRaw) {
   connectWifiIfNeeded();
 
   if (millis() - lastTelemetrySentAt < scheduledSyncIntervalMs) {
@@ -774,7 +784,7 @@ void handleSyncTasks(int humedad, int luz, float temperatura) {
 
   lastTelemetrySentAt = millis();
   flushPendingConfigStatus();
-  bool syncOk = postTelemetry(humedad, luz, temperatura);
+  bool syncOk = postTelemetry(humedad, luz, temperatura, humedadRaw, luzRaw);
   noteSyncAttemptResult(syncOk);
 }
 
@@ -841,14 +851,16 @@ void setup() {
 }
 
 void loop() {
-  int porcentajeHumedad = leerHumedadPorcentaje();
-  int porcentajeLuz = leerLuzPorcentaje();
+  int humedadRaw = leerHumedadRaw();
+  int luzRaw = leerLuzRaw();
+  int porcentajeHumedad = humedadPorcentajeDesdeRaw(humedadRaw);
+  int porcentajeLuz = luzPorcentajeDesdeRaw(luzRaw);
   float temperatura = leerTemperaturaC();
 
   controlLED(porcentajeLuz);
   controlRelay(porcentajeHumedad);
   processPendingRemoteConfig();
-  handleSyncTasks(porcentajeHumedad, porcentajeLuz, temperatura);
+  handleSyncTasks(porcentajeHumedad, porcentajeLuz, temperatura, humedadRaw, luzRaw);
   actualizarDisplay(porcentajeHumedad, porcentajeLuz, temperatura);
   readSerialCommands();
 

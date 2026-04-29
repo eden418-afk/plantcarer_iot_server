@@ -10,6 +10,22 @@ from plantcarer.services.telemetry import refresh_device_status
 from plantcarer.utils import utcnow
 
 
+def _count_by_severity(alerts: list[Alert], severity: str, *, active_only: bool = False) -> int:
+    return sum(
+        1
+        for alert in alerts
+        if alert.severity == severity and (not active_only or alert.is_active)
+    )
+
+
+def _count_by_category(alerts: list[Alert], category: str, *, active_only: bool = False) -> int:
+    return sum(
+        1
+        for alert in alerts
+        if alert.category == category and (not active_only or alert.is_active)
+    )
+
+
 def get_alerts_view(
     session: Session,
     *,
@@ -44,12 +60,24 @@ def get_alerts_view(
     average_resolution = round(sum(resolved_durations) / len(resolved_durations), 1) if resolved_durations else 0
     devices = session.execute(select(Device)).scalars().all()
     active_count = sum(1 for alert in alerts if alert.is_active)
+    resolved_count = sum(1 for alert in alerts if not alert.is_active)
     fleet_health = 100 - min(90, active_count * 4)
     return {
         "alerts": filtered,
         "filters": {"severity": severity, "cluster": cluster, "state": state, "hours": hours},
         "clusters": sorted({device.cluster for device in devices if device.cluster}),
-        "stats": {"active_count": active_count, "average_resolution": average_resolution, "fleet_health": fleet_health},
+        "stats": {
+            "active_count": active_count,
+            "resolved_count": resolved_count,
+            "filtered_count": len(filtered),
+            "critical_active": _count_by_severity(alerts, "critical", active_only=True),
+            "warning_active": _count_by_severity(alerts, "warning", active_only=True),
+            "offline_active": _count_by_category(alerts, "offline", active_only=True),
+            "humidity_active": _count_by_category(alerts, "humidity_low", active_only=True),
+            "temperature_active": _count_by_category(alerts, "temp_high", active_only=True),
+            "average_resolution": average_resolution,
+            "fleet_health": fleet_health,
+        },
     }
 
 

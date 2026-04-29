@@ -1,13 +1,20 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import severity_chip %}
+{% from "partials/macros.html" import severity_chip, status_chip, icon %}
 {% block content %}
 <section class="page-header">
   <div>
-    <div class="eyebrow">Centro de alertas</div>
-    <h1>Alertas activas del sistema</h1>
-    <p>Monitoreo priorizado de eventos de humedad, temperatura, reserva de agua y conectividad local.</p>
+    <div class="breadcrumb">
+      <span>Alertas</span>
+      <span>/</span>
+      <span>{{ filters.hours }} h</span>
+    </div>
+    <h1>Centro operativo de alertas</h1>
+    <p>Seguimiento de incidencias generadas por las señales reales del nodo: humedad bajo umbral, temperatura elevada y pérdida de conexión del ESP32-S3.</p>
   </div>
-  <div class="chip chip-danger">{{ stats.active_count }} activas</div>
+  <div class="detail-actions">
+    <span class="chip {{ 'chip-danger' if stats.active_count else 'chip-success' }}">{{ stats.active_count }} activas</span>
+    <span class="chip chip-info">{{ stats.filtered_count }} visibles</span>
+  </div>
 </section>
 
 <form class="filter-bar" method="get" data-auto-submit>
@@ -45,64 +52,175 @@
       <option value="168" {% if filters.hours == 168 %}selected{% endif %}>Última semana</option>
     </select>
   </div>
-  <span class="secondary-btn">Autoactualiza al cambiar</span>
+  <button class="primary-btn" type="submit">Aplicar filtros</button>
 </form>
 
-<section class="alert-list">
-  {% for alert in alerts %}
-  <article class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} {{ 'active' if alert.is_active else '' }}">
-    <div class="row-between">
+<section class="cards-grid">
+  <article class="summary-card metric-spotlight cycle">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("warning") }}</span>
       <div>
-        <div class="eyebrow">{{ alert.device.cluster }} · {{ alert.device.zone }}</div>
-        <h2>{{ alert.title }}</h2>
+        <div class="metric-label">Críticas activas</div>
+        <strong>{{ stats.critical_active }}</strong>
       </div>
-      {{ severity_chip(alert.severity) }}
     </div>
-    <div class="alert-item-meta">
-      <span>{{ alert.created_at|relative_time }}</span>
-      <span>{{ alert.device.device_code }}</span>
-      {% if alert.resolved_at %}
-      <span>resuelta {{ alert.resolved_at|relative_time }}</span>
-      {% endif %}
-    </div>
-    <p>{{ alert.description }}</p>
-    <div class="field" style="padding: 16px;">
-      <label>Acción recomendada</label>
-      <div>{{ alert.recommended_action }}</div>
-    </div>
-    <div class="row-between">
-      <div class="meta-row">
-        <span class="chip chip-neutral">{{ alert.category.replace('_', ' ') }}</span>
-        <span class="chip {{ 'chip-warning' if alert.is_active else 'chip-success' }}">{{ 'Pendiente' if alert.is_active else 'Cerrada' }}</span>
+    <div class="subtle">Principalmente desconexión del nodo o condiciones críticas.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight humidity">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("droplet") }}</span>
+      <div>
+        <div class="metric-label">Humedad baja</div>
+        <strong>{{ stats.humidity_active }}</strong>
       </div>
-      <div class="alert-actions">
-        {% if alert.is_active %}
-        <form method="post" action="{{ url_for('alerts.resolve', alert_id=alert.id, severity=filters.severity, cluster=filters.cluster, state=filters.state, hours=filters.hours) }}">
-          <button class="primary-btn" type="submit">Confirmar</button>
-        </form>
+    </div>
+    <div class="subtle">Comparada contra el umbral remoto aplicado.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight temperature">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("thermometer") }}</span>
+      <div>
+        <div class="metric-label">Temperatura alta</div>
+        <strong>{{ stats.temperature_active }}</strong>
+      </div>
+    </div>
+    <div class="subtle">Reportada por el sensor DS18B20.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight light">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("sensors") }}</span>
+      <div>
+        <div class="metric-label">Nodos offline</div>
+        <strong>{{ stats.offline_active }}</strong>
+      </div>
+    </div>
+    <div class="subtle">Sin telemetría dentro de la ventana esperada.</div>
+  </article>
+</section>
+
+<section class="detail-layout">
+  <div class="alert-list">
+    {% for alert in alerts %}
+    <article class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} {{ 'active' if alert.is_active else '' }}">
+      <div class="row-between">
+        <div class="metric-spotlight-header">
+          <span class="metric-icon">
+            {% if alert.category == "humidity_low" %}
+            {{ icon("droplet") }}
+            {% elif alert.category == "temp_high" %}
+            {{ icon("thermometer") }}
+            {% elif alert.category == "offline" %}
+            {{ icon("sensors") }}
+            {% else %}
+            {{ icon("warning") }}
+            {% endif %}
+          </span>
+          <div>
+            <div class="eyebrow">{{ alert.device.cluster or "--" }} · {{ alert.device.zone or "--" }}</div>
+            <h2>{{ alert.title }}</h2>
+          </div>
+        </div>
+        {{ severity_chip(alert.severity) }}
+      </div>
+
+      <div class="alert-item-meta">
+        <span>{{ alert.created_at|relative_time }}</span>
+        <span>{{ alert.device.device_code }}</span>
+        <span>{{ alert.category.replace("_", " ")|title }}</span>
+        {% if alert.resolved_at %}
+        <span>resuelta {{ alert.resolved_at|relative_time }}</span>
         {% endif %}
       </div>
-    </div>
-  </article>
-  {% else %}
-  <div class="empty-state">
-    <h3>Sin alertas para este filtro</h3>
-    <p>La red local no tiene incidencias que coincidan con la combinación seleccionada.</p>
-  </div>
-  {% endfor %}
-</section>
 
-<section class="metric-strip">
-  <article class="chart-card">
-    <p class="metric-label">Rendimiento de respuesta</p>
-    <div class="metric-value">{{ "%.1f"|format(stats.average_resolution) }} min</div>
-    <p class="muted">Tiempo promedio para cerrar alertas resueltas.</p>
-  </article>
-  <article class="panel-accent card">
-    <p class="metric-label">Puntaje de salud de la flota</p>
-    <div class="metric-value">{{ stats.fleet_health }}</div>
-    <div class="progress success"><span style="width: {{ stats.fleet_health }}%"></span></div>
-  </article>
+      <p>{{ alert.description }}</p>
+
+      {% if alert.metadata_json %}
+      <div class="stats-grid">
+        {% if alert.metadata_json.current is defined %}
+        <div class="stat-item">
+          <span class="metric-label">Lectura</span>
+          <strong>{{ "%.1f"|format(alert.metadata_json.current) if alert.metadata_json.current is not none else "--" }}</strong>
+        </div>
+        {% endif %}
+        {% if alert.metadata_json.threshold is defined %}
+        <div class="stat-item">
+          <span class="metric-label">Umbral</span>
+          <strong>{{ "%.1f"|format(alert.metadata_json.threshold) if alert.metadata_json.threshold is not none else "--" }}</strong>
+        </div>
+        {% endif %}
+        {% if alert.metadata_json.last_seen_at is defined %}
+        <div class="stat-item">
+          <span class="metric-label">Último reporte</span>
+          <strong>{{ alert.metadata_json.last_seen_at or "Sin reportes" }}</strong>
+        </div>
+        {% endif %}
+        <div class="stat-item">
+          <span class="metric-label">Estado del nodo</span>
+          {{ status_chip(alert.device.status) }}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="field" style="padding: 16px;">
+        <label>Acción recomendada</label>
+        <div>{{ alert.recommended_action or "Revisar el nodo y confirmar la condición en campo." }}</div>
+      </div>
+
+      <div class="row-between">
+        <div class="meta-row">
+          <span class="chip chip-neutral">{{ alert.category.replace("_", " ") }}</span>
+          <span class="chip {{ 'chip-warning' if alert.is_active else 'chip-success' }}">{{ 'Pendiente' if alert.is_active else 'Cerrada' }}</span>
+        </div>
+        <div class="alert-actions">
+          {% if alert.is_active %}
+          <form method="post" action="{{ url_for('alerts.resolve', alert_id=alert.id, severity=filters.severity, cluster=filters.cluster, state=filters.state, hours=filters.hours) }}">
+            <button class="primary-btn" type="submit">{{ icon("check") }} Confirmar</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+    </article>
+    {% else %}
+    <div class="empty-state">
+      <h3>Sin alertas para este filtro</h3>
+      <p>La red local no tiene incidencias que coincidan con la combinación seleccionada.</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <aside class="stack">
+    <article class="panel-accent card">
+      <div class="eyebrow">Salud de flota</div>
+      <h2>{{ stats.fleet_health }}%</h2>
+      <div class="progress success"><span style="width: {{ stats.fleet_health }}%"></span></div>
+      <p>El puntaje baja con cada alerta activa dentro de la ventana consultada.</p>
+    </article>
+
+    <article class="card">
+      <div class="eyebrow">Respuesta</div>
+      <h2>{{ "%.1f"|format(stats.average_resolution) }} min</h2>
+      <p class="muted">Tiempo promedio para cerrar alertas resueltas.</p>
+      <div class="stack compact-stack">
+        <div class="row-between"><span>Activas</span><strong>{{ stats.active_count }}</strong></div>
+        <div class="row-between"><span>Resueltas</span><strong>{{ stats.resolved_count }}</strong></div>
+        <div class="row-between"><span>Advertencias</span><strong>{{ stats.warning_active }}</strong></div>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="eyebrow">Cobertura real</div>
+      <h2>Señales vigiladas</h2>
+      <div class="stack compact-stack">
+        <div class="row-between"><span>Humedad</span><strong>umbral %</strong></div>
+        <div class="row-between"><span>Temperatura</span><strong>DS18B20</strong></div>
+        <div class="row-between"><span>Conectividad</span><strong>último sync</strong></div>
+        <div class="row-between"><span>Riego/LED</span><strong>eventos</strong></div>
+      </div>
+      <p class="muted">El firmware actual no reporta nivel de agua físico, por eso no se usa como señal principal aquí.</p>
+    </article>
+  </aside>
 </section>
 {% endblock %}
-
