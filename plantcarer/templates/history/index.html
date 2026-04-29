@@ -104,28 +104,34 @@
   <article class="card trend-section">
     <div class="row-between">
       <div>
-        <div class="eyebrow">Matriz de telemetría</div>
-        <h2>{{ chart_meta.label }}</h2>
+        <div class="eyebrow">Comparativo por periodo</div>
+        <h2>{{ chart_meta.label }} vs relay</h2>
       </div>
       <div class="meta-row">
         <span class="chip chip-info">{{ chart_meta.axis }}</span>
         <span class="chip chip-neutral">Relay como referencia</span>
       </div>
     </div>
-    <p class="subtle">Cada grupo resume el promedio de la variable seleccionada y el porcentaje de muestras con relay activo dentro del mismo periodo.</p>
+    <p class="subtle">Cada periodo compara el promedio de {{ chart_meta.label|lower }} contra la actividad del relay. La primera barra es la variable seleccionada y la segunda muestra el porcentaje de muestras con riego activo.</p>
 
     {% if chart_rows %}
-    <div class="chart-bars">
-      {% for row in chart_rows %}
-      <div class="chart-group" title="{{ chart_meta.label }} {{ row.primary_value }}{{ chart_meta.unit }} · Relay {{ row.secondary_value }}%">
-        <div class="chart-bar primary" style="height: {{ row.primary_height }}%"></div>
-        <div class="chart-bar secondary" style="height: {{ row.secondary_height }}%"></div>
-      </div>
-      {% endfor %}
+    <div class="chart-legend">
+      <span><i class="legend-swatch primary"></i>{{ chart_meta.label }}</span>
+      <span><i class="legend-swatch secondary"></i>Relay activo</span>
     </div>
-    <div class="chart-labels">
+    <div class="chart-bars history-comparison-chart">
       {% for row in chart_rows %}
-      <span>{{ row.label }}</span>
+      <div class="chart-period" title="{{ chart_meta.label }} {{ row.primary_value }}{{ chart_meta.unit }} · Relay {{ row.secondary_value }}%">
+        <div class="chart-group">
+          <div class="chart-bar primary" style="height: {{ row.primary_height }}%">
+            <span>{{ row.primary_value }}{{ chart_meta.unit }}</span>
+          </div>
+          <div class="chart-bar secondary" style="height: {{ row.secondary_height }}%">
+            <span>{{ row.secondary_value }}%</span>
+          </div>
+        </div>
+        <div class="chart-period-label">{{ row.label }}</div>
+      </div>
       {% endfor %}
     </div>
     {% else %}
