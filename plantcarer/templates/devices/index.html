@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import severity_chip, status_chip %}
+{% from "partials/macros.html" import config_sync_chip, severity_chip, status_chip, icon %}
 {% block content %}
 <section class="page-header">
   <div>
     <div class="eyebrow">Dispositivos</div>
     <h1>Inventario operativo de nodos</h1>
-    <p>Vista consolidada de estaciones ESP32-S3, su última sincronización, alertas activas y configuración pendiente.</p>
+    <p>Vista consolidada de estaciones ESP32-S3 con humedad del suelo, luz, temperatura, riego, LED y sincronización de configuración reportados por el firmware real.</p>
   </div>
 </section>
 
@@ -24,12 +24,12 @@
     </select>
   </div>
   <div class="field">
-    <label>Red local</label>
-    <input type="text" value="WiFi / hotspot" disabled>
+    <label>Telemetría</label>
+    <input type="text" value="POST /api/v1/telemetry" disabled>
   </div>
   <div class="field">
-    <label>Protocolo</label>
-    <input type="text" value="REST local" disabled>
+    <label>Config remota</label>
+    <input type="text" value="GET + ACK REST" disabled>
   </div>
   <button class="primary-btn" type="submit">Aplicar filtros</button>
 </form>
@@ -37,6 +37,8 @@
 {% if devices %}
 <section class="device-grid" id="device-cards">
   {% for device in devices %}
+  {% set telemetry = device.current_telemetry %}
+  {% set config = device.current_config %}
   <article class="device-card {% if device.active_alerts %}alert{% endif %}" data-device-card>
     <div class="device-card-header">
       <div>
@@ -46,47 +48,97 @@
       </div>
       {{ status_chip(device.status) }}
     </div>
+
+    <div class="stats-grid">
+      <div class="stat-item metric-spotlight humidity">
+        <div class="metric-spotlight-header">
+          <span class="metric-icon">{{ icon("droplet") }}</span>
+          <div>
+            <span class="metric-label">Humedad</span>
+            <strong>{{ "%.0f"|format(telemetry.soil_humidity_pct) ~ "%" if telemetry else "--" }}</strong>
+          </div>
+        </div>
+        {% if telemetry %}
+        <div class="progress"><span style="width: {{ telemetry.soil_humidity_pct }}%"></span></div>
+        <div class="subtle">Umbral {{ "%.0f"|format(config.humidity_threshold) }}% · ADC {{ telemetry.soil_humidity_raw if telemetry.soil_humidity_raw is not none else "--" }}</div>
+        {% else %}
+        <div class="subtle">Sin muestra de telemetría todavía.</div>
+        {% endif %}
+      </div>
+
+      <div class="stat-item metric-spotlight light">
+        <div class="metric-spotlight-header">
+          <span class="metric-icon">{{ icon("sun") }}</span>
+          <div>
+            <span class="metric-label">Luz</span>
+            <strong>{{ "%.0f"|format(telemetry.light_level_pct) ~ "%" if telemetry else "--" }}</strong>
+          </div>
+        </div>
+        {% if telemetry %}
+        <div class="progress success"><span style="width: {{ telemetry.light_level_pct }}%"></span></div>
+        <div class="subtle">LED {{ "ON" if telemetry.led_on else "OFF" }} · Umbral {{ "%.0f"|format(config.light_threshold) }}%</div>
+        {% else %}
+        <div class="subtle">El firmware reporta luz porcentual y ADC.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-item metric-spotlight temperature">
+        <div class="metric-spotlight-header">
+          <span class="metric-icon">{{ icon("thermometer") }}</span>
+          <div>
+            <span class="metric-label">Temperatura</span>
+            <strong>
+              {% if telemetry and telemetry.temperature_c > -100 %}
+              {{ "%.1f"|format(telemetry.temperature_c) }} °C
+              {% elif telemetry %}
+              ERR
+              {% else %}
+              --
+              {% endif %}
+            </strong>
+          </div>
+        </div>
+        <div class="subtle">Sensor DS18B20 del nodo.</div>
+      </div>
+
+      <div class="stat-item metric-spotlight cycle">
+        <div class="metric-spotlight-header">
+          <span class="metric-icon">{{ icon("sync") }}</span>
+          <div>
+            <span class="metric-label">Riego</span>
+            <strong>{{ telemetry.irrigation_state|upper if telemetry and telemetry.irrigation_state else ("ON" if telemetry and telemetry.relay_on else "OFF" if telemetry else "--") }}</strong>
+          </div>
+        </div>
+        <div class="subtle">ON {{ config.irrigation_on_ms // 1000 }}s · WAIT {{ config.irrigation_wait_ms // 1000 }}s</div>
+      </div>
+    </div>
+
     <div class="stats-grid">
       <div class="stat-item">
         <span class="metric-label">Último sync</span>
         <strong>{{ device.last_seen_at|datetime_local if device.last_seen_at else "Sin dato" }}</strong>
       </div>
       <div class="stat-item">
-        <span class="metric-label">Batería</span>
-        <strong>{{ "%.0f"|format(device.battery_pct) ~ "%" if device.battery_pct is not none else "--" }}</strong>
-      </div>
-      <div class="stat-item">
         <span class="metric-label">Firmware</span>
         <strong>{{ device.firmware_version or "--" }}</strong>
       </div>
       <div class="stat-item">
-        <span class="metric-label">Aplicación remota</span>
-        <strong>{{ "Pendiente" if device.pending_apply else "Sin cola" }}</strong>
+        <span class="metric-label">Config objetivo</span>
+        <strong>v{{ device.config_sync.current_version }}</strong>
+        <div class="subtle">confirmada v{{ device.config_sync.last_applied_version }}</div>
+      </div>
+      <div class="stat-item">
+        <span class="metric-label">Config nodo</span>
+        <strong>{{ "v" ~ device.config_sync.last_reported_version if device.config_sync.last_reported_version is not none else "--" }}</strong>
+        <div class="subtle">aplicada {{ "v" ~ telemetry.config_version_applied if telemetry and telemetry.config_version_applied is not none else "--" }}</div>
       </div>
     </div>
-    {% if device.current_telemetry %}
-    <div class="stats-grid">
-      <div class="stat-item">
-        <span class="metric-label">Humedad</span>
-        <strong>{{ "%.0f"|format(device.current_telemetry.soil_humidity_pct) }}%</strong>
-        <div class="progress"><span style="width: {{ device.current_telemetry.soil_humidity_pct }}%"></span></div>
-      </div>
-      <div class="stat-item">
-        <span class="metric-label">Temperatura</span>
-        <strong>{{ "%.1f"|format(device.current_telemetry.temperature_c) }} °C</strong>
-      </div>
-      <div class="stat-item">
-        <span class="metric-label">Luz</span>
-        <strong>{{ "%.0f"|format(device.current_telemetry.light_level_pct) }}%</strong>
-      </div>
-      <div class="stat-item">
-        <span class="metric-label">Agua</span>
-        <strong>{{ "%.0f"|format(device.current_telemetry.water_level_pct) ~ "%" if device.current_telemetry.water_level_pct is not none else "--" }}</strong>
-      </div>
-    </div>
-    {% endif %}
+
     <div class="row-between">
       <div class="meta-row">
+        {{ config_sync_chip(device.config_sync) }}
         {% if device.active_alerts %}
           {% for alert in device.active_alerts[:2] %}
           {{ severity_chip(alert.severity) }}
@@ -96,6 +148,17 @@
         {% endif %}
       </div>
       <a class="primary-btn" href="{{ url_for('devices.detail', device_code=device.device_code) }}">Ver detalle</a>
+    </div>
+
+    <div class="subtle">
+      {% if telemetry %}
+      Luz ADC {{ telemetry.light_level_raw if telemetry.light_level_raw is not none else "--" }} · Espera {{ "sí" if telemetry.waiting else "no" }}
+      {% else %}
+      Nodo sin muestra reciente
+      {% endif %}
+      {% if device.config_sync.effective_differences %}
+      · diferencias: {{ device.config_sync.effective_differences|join(", ") }}
+      {% endif %}
     </div>
   </article>
   {% endfor %}
@@ -107,4 +170,3 @@
 </section>
 {% endif %}
 {% endblock %}
-

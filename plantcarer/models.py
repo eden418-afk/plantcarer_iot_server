@@ -49,6 +49,11 @@ class DeviceConfig(Base):
     irrigation_wait_ms: Mapped[int] = mapped_column(Integer, default=5000)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     pending_apply: Mapped[bool] = mapped_column(Boolean, default=False)
+    config_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_applied_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    last_applied_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_apply_result: Mapped[str | None] = mapped_column(String(32))
+    last_apply_message: Mapped[str | None] = mapped_column(Text)
     desired_state_json: Mapped[dict | None] = mapped_column(JSON)
 
     device: Mapped[Device] = relationship(back_populates="config")

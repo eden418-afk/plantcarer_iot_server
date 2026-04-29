@@ -1,14 +1,18 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import severity_chip %}
+{% from "partials/macros.html" import severity_chip, icon %}
 {% block content %}
 <section class="page-header">
   <div>
-    <div class="eyebrow">Historial y analítica</div>
-    <h1>Tendencias, eventos y correlaciones</h1>
-    <p>Explora telemetría histórica, eventos del sistema y patrones útiles para operar tu red local de riego automatizado.</p>
+    <div class="breadcrumb">
+      <span>Historial</span>
+      <span>/</span>
+      <span>{{ selected_days }} días</span>
+    </div>
+    <h1>Tendencias operativas del riego</h1>
+    <p>Explora las muestras reales publicadas por el firmware: humedad, luz, temperatura, relay, LED, ADC y versiones de configuración aplicadas por cada nodo.</p>
   </div>
   <div class="detail-actions">
-    <a class="ghost-btn" href="{{ url_for('reports.index') }}">Ir a reportes</a>
+    <a class="secondary-btn" href="{{ url_for('reports.index') }}">Ir a reportes</a>
     <a class="primary-btn" href="{{ url_for('reports.print_view') }}">Vista imprimible</a>
   </div>
 </section>
@@ -43,98 +47,207 @@
     <label>Tipo de evento</label>
     <select name="event_type">
       {% for option in event_type_options %}
-      <option value="{{ option }}" {% if selected_event_type == option %}selected{% endif %}>{{ option.replace('_', ' ')|title if option != 'all' else 'Todos' }}</option>
+      <option value="{{ option }}" {% if selected_event_type == option %}selected{% endif %}>{{ option.replace("_", " ")|title if option != "all" else "Todos" }}</option>
       {% endfor %}
     </select>
   </div>
   <button class="primary-btn" type="submit">Aplicar filtros</button>
 </form>
 
-<section class="metric-strip">
-  <article class="metric-card">
-    <p class="metric-label">Humedad promedio</p>
-    <div class="metric-value">{{ "%.1f"|format(metrics.avg_humidity) }}%</div>
-  </article>
-  <article class="metric-card warning">
-    <p class="metric-label">Temp. máxima</p>
-    <div class="metric-value">{{ "%.1f"|format(metrics.max_temperature) }} °C</div>
-  </article>
-  <article class="metric-card success">
-    <p class="metric-label">Vol. de riego</p>
-    <div class="metric-value">{{ "%.1f"|format(metrics.irrigation_volume) }} L</div>
-  </article>
-  <article class="metric-card danger">
-    <p class="metric-label">Alertas</p>
-    <div class="metric-inline">
-      <div class="metric-value">{{ metrics.alerts_total }}</div>
-      <span class="subtle">resueltas: {{ metrics.alerts_resolved }}</span>
+<section class="cards-grid">
+  <article class="summary-card metric-spotlight humidity">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("droplet") }}</span>
+      <div>
+        <div class="metric-label">Humedad promedio</div>
+        <strong>{{ "%.1f"|format(metrics.avg_humidity) }}%</strong>
+      </div>
     </div>
+    <div class="subtle">{{ metrics.sample_count }} muestras en la ventana seleccionada.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight light">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("sun") }}</span>
+      <div>
+        <div class="metric-label">Luz promedio</div>
+        <strong>{{ "%.1f"|format(metrics.avg_light) }}%</strong>
+      </div>
+    </div>
+    <div class="subtle">LED activo en {{ metrics.led_on_count }} muestras.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight temperature">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("thermometer") }}</span>
+      <div>
+        <div class="metric-label">Temp. máxima</div>
+        <strong>{{ "%.1f"|format(metrics.max_temperature) }} °C</strong>
+      </div>
+    </div>
+    <div class="subtle">Valor máximo reportado por DS18B20.</div>
+  </article>
+
+  <article class="summary-card metric-spotlight cycle">
+    <div class="metric-spotlight-header">
+      <span class="metric-icon">{{ icon("sync") }}</span>
+      <div>
+        <div class="metric-label">Riego activo</div>
+        <strong>{{ metrics.relay_on_count }}</strong>
+      </div>
+    </div>
+    <div class="subtle">Alertas {{ metrics.alerts_total }} · resueltas {{ metrics.alerts_resolved }}</div>
   </article>
 </section>
 
 <section class="history-layout">
-  <article class="chart-card">
+  <article class="card trend-section">
     <div class="row-between">
       <div>
-        <div class="eyebrow">Matriz de telemetría</div>
-        <h2>Comparativo por periodo</h2>
+        <div class="eyebrow">Comparativo por periodo</div>
+        <h2>{{ chart_meta.label }} vs relay</h2>
+      </div>
+      <div class="meta-row">
+        <span class="chip chip-info">{{ chart_meta.axis }}</span>
+        <span class="chip chip-neutral">Relay como referencia</span>
       </div>
     </div>
-    <div class="chart-bars">
+    <p class="subtle">Cada periodo compara el promedio de {{ chart_meta.label|lower }} contra la actividad del relay. La primera barra es la variable seleccionada y la segunda muestra el porcentaje de muestras con riego activo.</p>
+
+    {% if chart_rows %}
+    <div class="chart-legend">
+      <span><i class="legend-swatch primary"></i>{{ chart_meta.label }}</span>
+      <span><i class="legend-swatch secondary"></i>Relay activo</span>
+    </div>
+    <div class="chart-bars history-comparison-chart">
       {% for row in chart_rows %}
-      <div class="chart-group">
-        <div class="chart-bar primary" style="height: {{ row.primary_height }}%"></div>
-        <div class="chart-bar secondary" style="height: {{ row.secondary_height }}%"></div>
+      <div class="chart-period" title="{{ chart_meta.label }} {{ row.primary_value }}{{ chart_meta.unit }} · Relay {{ row.secondary_value }}%">
+        <div class="chart-group">
+          <div class="chart-bar primary" style="height: {{ row.primary_height }}%">
+            <span>{{ row.primary_value }}{{ chart_meta.unit }}</span>
+          </div>
+          <div class="chart-bar secondary" style="height: {{ row.secondary_height }}%">
+            <span>{{ row.secondary_value }}%</span>
+          </div>
+        </div>
+        <div class="chart-period-label">{{ row.label }}</div>
       </div>
       {% endfor %}
     </div>
-    <div class="chart-labels">
-      {% for row in chart_rows %}
-      <span>{{ row.label }}</span>
-      {% endfor %}
-    </div>
+    {% else %}
+    <p class="muted">No hay muestras de telemetría dentro de la ventana seleccionada.</p>
+    {% endif %}
   </article>
 
-  <aside class="panel-accent card">
-    <div class="eyebrow">Análisis operacional</div>
-    <h2>Lectura rápida</h2>
-    <p>{{ insight }}</p>
-    <div class="chip chip-success">basado en telemetría histórica</div>
+  <aside class="stack">
+    <article class="panel-accent card">
+      <div class="eyebrow">Análisis operacional</div>
+      <h2>Lectura rápida</h2>
+      <p>{{ insight }}</p>
+      <div class="chip chip-success">basado en telemetría histórica</div>
+    </article>
+
+    <article class="card">
+      <div class="eyebrow">Firmware</div>
+      <h2>Señales registradas</h2>
+      <div class="stack compact-stack">
+        <div class="row-between"><span>Humedad</span><strong>% + ADC</strong></div>
+        <div class="row-between"><span>Luz</span><strong>% + ADC</strong></div>
+        <div class="row-between"><span>Temperatura</span><strong>DS18B20</strong></div>
+        <div class="row-between"><span>Actuadores</span><strong>Relay + LED</strong></div>
+        <div class="row-between"><span>Config</span><strong>versión aplicada</strong></div>
+      </div>
+    </article>
   </aside>
 </section>
 
-<section class="table-wrapper">
-  <table class="table">
-    <thead>
-      <tr>
-        <th>Fecha y hora</th>
-        <th>Tipo de evento</th>
-        <th>Descripción</th>
-        <th>Origen</th>
-        <th>Severidad</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for event in events %}
-      <tr>
-        <td>{{ event.created_at|datetime_local("%d %b %Y · %H:%M") }}</td>
-        <td>{{ event.event_type.replace("_", " ")|title }}</td>
-        <td>{{ event.description }}</td>
-        <td>{{ event.source }}</td>
-        <td>
-          {% if event.severity %}
-          {{ severity_chip(event.severity) }}
-          {% else %}
-          <span class="chip chip-neutral">n/a</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="5">No hay eventos para el filtro actual.</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+<section class="card">
+  <div class="row-between">
+    <div>
+      <div class="eyebrow">Últimas muestras</div>
+      <h2>Telemetría recibida</h2>
+    </div>
+    <span class="chip chip-info">{{ sample_rows|length }} filas visibles</span>
+  </div>
+  <div class="table-wrapper embedded-table">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Hora</th>
+          <th>Humedad</th>
+          <th>Luz</th>
+          <th>Temperatura</th>
+          <th>Riego</th>
+          <th>LED</th>
+          <th>ADC Hum</th>
+          <th>ADC Luz</th>
+          <th>Cfg</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in sample_rows|reverse %}
+        <tr>
+          <td>{{ row.recorded_at|datetime_local("%d %b · %H:%M") }}</td>
+          <td>{{ "%.0f"|format(row.humidity_pct) }}%</td>
+          <td>{{ "%.0f"|format(row.light_pct) }}%</td>
+          <td>{{ "%.1f"|format(row.temperature_c) }} °C</td>
+          <td><span class="chip chip-neutral">{{ row.irrigation_state }}</span></td>
+          <td><span class="chip {{ 'chip-success' if row.led_on else 'chip-neutral' }}">{{ "ON" if row.led_on else "OFF" }}</span></td>
+          <td>{{ row.humidity_raw if row.humidity_raw is not none else "--" }}</td>
+          <td>{{ row.light_raw if row.light_raw is not none else "--" }}</td>
+          <td>{{ "v" ~ row.config_version if row.config_version is not none else "--" }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="9">No hay muestras recientes para el filtro actual.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row-between">
+    <div>
+      <div class="eyebrow">Eventos recientes</div>
+      <h2>Actividad del sistema</h2>
+    </div>
+    <span class="chip chip-info">{{ events|length }} eventos</span>
+  </div>
+  <div class="table-wrapper embedded-table">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Fecha y hora</th>
+          <th>Tipo de evento</th>
+          <th>Descripción</th>
+          <th>Origen</th>
+          <th>Severidad</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in events %}
+        <tr>
+          <td>{{ event.created_at|datetime_local("%d %b %Y · %H:%M") }}</td>
+          <td>{{ event.event_type.replace("_", " ")|title }}</td>
+          <td>{{ event.description }}</td>
+          <td>{{ event.source }}</td>
+          <td>
+            {% if event.severity %}
+            {{ severity_chip(event.severity) }}
+            {% else %}
+            <span class="chip chip-neutral">n/a</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5">No hay eventos para el filtro actual.</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 </section>
 {% endblock %}

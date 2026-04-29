@@ -11,7 +11,7 @@ from plantcarer.blueprints.history import history_bp
 from plantcarer.blueprints.reports import reports_bp
 from plantcarer.blueprints.settings import settings_bp
 from plantcarer.config import Config
-from plantcarer.db import SessionLocal, close_db, init_db, init_engine
+from plantcarer.db import SessionLocal, close_db, init_db, init_engine, migrate_db
 from plantcarer.services.seeding import seed_demo_data
 from plantcarer.utils import format_datetime, relative_time
 
@@ -25,6 +25,7 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     init_engine(app.config["DATABASE_URL"])
     with app.app_context():
         init_db()
+        migrate_db()
 
     app.teardown_appcontext(close_db)
     register_blueprints(app)
@@ -79,4 +80,3 @@ def register_cli(app: Flask) -> None:
             click.echo("Datos demo creados correctamente.")
         finally:
             session.close()
-

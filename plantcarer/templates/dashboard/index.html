@@ -1,163 +1,232 @@
 {% extends "base.html" %}
-{% from "partials/macros.html" import icon, severity_chip, status_chip %}
+{% from "partials/macros.html" import config_sync_chip, icon, severity_chip, status_chip %}
 {% block content %}
 <section class="page-header">
   <div>
-    <div class="eyebrow">Vista Operativa General</div>
-    <h1>Dashboard de operación local</h1>
-    <p>Estado en tiempo real de la red Plantcarer IoT sobre WiFi/hotspot local para múltiples nodos ESP32-S3.</p>
+    <div class="eyebrow">Operacion en vivo</div>
+    <h1>Dashboard de riego IoT</h1>
+    <p>Vista general de los nodos ESP32-S3 conectados al sistema: humedad del suelo, luz, temperatura, ciclo de riego, LED y sincronizacion de configuracion remota.</p>
   </div>
-  <div class="tabs">
-    <span class="chip chip-neutral">24 h</span>
-    <span class="chip chip-info">7 días</span>
-    <span class="chip chip-neutral">30 días</span>
+  <div class="detail-actions">
+    <a class="secondary-btn" href="{{ url_for('devices.index') }}">{{ icon("sensors") }} Ver dispositivos</a>
+    <a class="primary-btn" href="{{ url_for('alerts.index') }}">{{ icon("warning") }} Revisar alertas</a>
   </div>
 </section>
 
-<section class="kpi-grid">
+<section class="kpi-grid dashboard-kpis">
   <article class="metric-card">
-    <p class="metric-label">Total de dispositivos</p>
+    <div class="kpi-head">
+      <span class="metric-icon">{{ icon("sensors") }}</span>
+      <p class="metric-label">Nodos registrados</p>
+    </div>
     <div class="metric-inline">
       <div class="metric-value">{{ kpis.total_devices }}</div>
-      <span class="chip chip-info">multi-nodo</span>
+      <span class="chip chip-info">ESP32-S3</span>
     </div>
   </article>
   <article class="metric-card success">
-    <p class="metric-label">En línea</p>
+    <div class="kpi-head">
+      <span class="metric-icon">{{ icon("check") }}</span>
+      <p class="metric-label">En linea</p>
+    </div>
     <div class="metric-inline">
       <div class="metric-value">{{ kpis.online_devices }}</div>
       <span class="subtle">de {{ kpis.total_devices }}</span>
     </div>
   </article>
-  <article class="metric-card danger">
-    <p class="metric-label">Alertas activas</p>
+  <article class="metric-card {{ 'danger' if kpis.active_alerts else '' }}">
+    <div class="kpi-head">
+      <span class="metric-icon">{{ icon("warning") }}</span>
+      <p class="metric-label">Alertas activas</p>
+    </div>
     <div class="metric-inline">
       <div class="metric-value">{{ kpis.active_alerts }}</div>
-      <span class="chip chip-danger">críticas y warning</span>
+      <span class="chip {{ 'chip-danger' if kpis.active_alerts else 'chip-success' }}">{{ 'atencion' if kpis.active_alerts else 'estable' }}</span>
     </div>
   </article>
-  <article class="metric-card">
-    <p class="metric-label">Riegos activos</p>
+  <article class="metric-card {{ 'warning' if kpis.active_irrigations else '' }}">
+    <div class="kpi-head">
+      <span class="metric-icon">{{ icon("droplet") }}</span>
+      <p class="metric-label">Riego activo</p>
+    </div>
     <div class="metric-inline">
       <div class="metric-value">{{ kpis.active_irrigations }}</div>
-      <span class="subtle">salidas activas</span>
+      <span class="subtle">relay ON</span>
     </div>
   </article>
-  <article class="metric-card">
-    <p class="metric-label">Consumo estimado</p>
+  <article class="metric-card {{ 'danger' if kpis.config_attention else '' }}">
+    <div class="kpi-head">
+      <span class="metric-icon">{{ icon("sync") }}</span>
+      <p class="metric-label">Config pendiente</p>
+    </div>
     <div class="metric-inline">
-      <div class="metric-value">{{ "%.1f"|format(kpis.estimated_water_liters) }} L</div>
-      <span class="subtle">instantáneo</span>
+      <div class="metric-value">{{ kpis.config_attention }}</div>
+      <span class="chip {{ 'chip-danger' if kpis.config_attention else 'chip-success' }}">{{ 'revisar' if kpis.config_attention else 'ok' }}</span>
     </div>
   </article>
 </section>
 
 <section class="dashboard-main">
   <div class="stack">
+    
+
     <div class="page-header-row">
       <div>
-        <div class="eyebrow">Flota prioritaria</div>
-        <h2>Dispositivos prioritarios</h2>
+        <div class="eyebrow">Nodos prioritarios</div>
+        <h2>Lectura operativa por dispositivo</h2>
       </div>
       <a class="ghost-btn" href="{{ url_for('devices.index') }}">Ver toda la flota</a>
     </div>
+
     {% if priority_cards %}
-    <div class="device-grid">
+    <div class="device-grid dashboard-device-grid">
       {% for card in priority_cards %}
+      {% set raw = card.latest.raw_payload_json if card.latest and card.latest.raw_payload_json else {} %}
+      {% set waiting = raw.get("waiting", false) %}
+      {% set irrigation_state = "ON" if card.latest and card.latest.relay_on else "WAIT" if waiting else "OFF" %}
+      {% set light_state = "Oscuro" if card.latest and card.latest.light_level_pct < card.config.light_threshold else "Claro" if card.latest else "--" %}
+      {% set wifi_rssi = raw.get("wifi_rssi") %}
+      {% set uptime_ms = raw.get("uptime_ms") %}
       <article class="device-card {% if card.alerts %}alert{% endif %}" data-device-card>
         <div class="device-card-header">
           <div>
-            <p class="eyebrow">{{ card.device.cluster }}</p>
+            <p class="eyebrow">{{ card.device.cluster or "Nodo local" }}</p>
             <h3 class="device-name">{{ card.device.name }}</h3>
-            <p class="muted">{{ card.device.device_code }} · {{ card.device.location }}</p>
+            <p class="muted">{{ card.device.device_code }}{% if card.device.location %} - {{ card.device.location }}{% endif %}</p>
           </div>
           {{ status_chip(card.device.status) }}
         </div>
+
         {% if card.latest %}
-        <div class="stats-grid">
-          <div class="stat-item">
-            <span class="metric-label">Humedad</span>
-            <strong>{{ "%.0f"|format(card.latest.soil_humidity_pct) }}%</strong>
+        <div class="sensor-grid">
+          <div class="sensor-tile humidity">
+            <span class="metric-icon">{{ icon("droplet") }}</span>
+            <div>
+              <span class="metric-label">Humedad</span>
+              <strong>{{ "%.0f"|format(card.latest.soil_humidity_pct) }}%</strong>
+            </div>
             <div class="progress {% if card.latest.soil_humidity_pct < card.config.humidity_threshold %}danger{% endif %}">
               <span style="width: {{ card.latest.soil_humidity_pct }}%"></span>
             </div>
+            <span class="subtle">Umbral {{ "%.0f"|format(card.config.humidity_threshold) }}% - ADC {{ raw.get("soil_humidity_raw", "--") }}</span>
           </div>
-          <div class="stat-item">
-            <span class="metric-label">Temperatura</span>
-            <strong>{{ "%.1f"|format(card.latest.temperature_c) }} °C</strong>
-            <div class="progress warning"><span style="width: {{ [card.latest.temperature_c * 3, 100]|min }}%"></span></div>
+          <div class="sensor-tile light">
+            <span class="metric-icon">{{ icon("sun") }}</span>
+            <div>
+              <span class="metric-label">Luz</span>
+              <strong>{{ "%.0f"|format(card.latest.light_level_pct) }}%</strong>
+            </div>
+            <div class="progress success"><span style="width: {{ card.latest.light_level_pct }}%"></span></div>
+            <span class="subtle">{{ light_state }} - Umbral {{ "%.0f"|format(card.config.light_threshold) }}% - ADC {{ raw.get("light_level_raw", "--") }}</span>
           </div>
-          <div class="stat-item">
-            <span class="metric-label">Luz</span>
-            <strong>{{ "%.0f"|format(card.latest.light_level_pct) }}%</strong>
+          <div class="sensor-tile temperature">
+            <span class="metric-icon">{{ icon("thermometer") }}</span>
+            <div>
+              <span class="metric-label">Temperatura</span>
+              <strong>{{ "ERR" if card.latest.temperature_c <= -100 else "%.1f C"|format(card.latest.temperature_c) }}</strong>
+            </div>
+            <span class="subtle">Sensor DS18B20</span>
           </div>
-          <div class="stat-item">
-            <span class="metric-label">Agua</span>
-            <strong>{{ "%.0f"|format(card.latest.water_level_pct) ~ "%" if card.latest.water_level_pct is not none else "--" }}</strong>
+          <div class="sensor-tile cycle">
+            <span class="metric-icon">{{ icon("sync") }}</span>
+            <div>
+              <span class="metric-label">Ciclo</span>
+              <strong>{{ irrigation_state }}</strong>
+            </div>
+            <span class="subtle">ON {{ card.config.irrigation_on_ms // 1000 }}s - WAIT {{ card.config.irrigation_wait_ms // 1000 }}s</span>
           </div>
         </div>
-        <div class="row-between">
-          <div class="meta-row">
-            <span class="chip {{ 'chip-info' if card.latest.relay_on else 'chip-neutral' }}">Riego {{ 'activo' if card.latest.relay_on else 'inactivo' }}</span>
-            <span class="chip {{ 'chip-info' if card.latest.led_on else 'chip-neutral' }}">Luz {{ 'activa' if card.latest.led_on else 'off' }}</span>
+
+        <div class="status-strip">
+          <span class="chip {{ 'chip-info' if card.latest.relay_on else 'chip-warning' if waiting else 'chip-neutral' }}">Riego {{ irrigation_state }}</span>
+          <span class="chip {{ 'chip-success' if card.latest.led_on else 'chip-neutral' }}">LED {{ 'ON' if card.latest.led_on else 'OFF' }}</span>
+          {{ config_sync_chip(card.config_sync) }}
+        </div>
+
+        <div class="node-meta-grid">
+          <div>
+            <span class="metric-label">Ultimo reporte</span>
+            <strong>{{ card.latest.recorded_at|relative_time }}</strong>
           </div>
-          <a class="secondary-btn" href="{{ url_for('devices.detail', device_code=card.device.device_code) }}">Abrir</a>
+          <div>
+            <span class="metric-label">WiFi RSSI</span>
+            <strong>{{ wifi_rssi ~ " dBm" if wifi_rssi is not none else "--" }}</strong>
+          </div>
+          <div>
+            <span class="metric-label">Uptime</span>
+            <strong>{{ ((uptime_ms / 60000)|round(0, "floor"))|int ~ " min" if uptime_ms is not none else "--" }}</strong>
+          </div>
+          <div>
+            <span class="metric-label">Firmware</span>
+            <strong>{{ card.device.firmware_version or "--" }}</strong>
+          </div>
+        </div>
+
+        <div class="row-between">
+          <span class="subtle">Servidor v{{ card.config_sync.current_version }} - nodo {{ "v" ~ card.config_sync.last_reported_version if card.config_sync.last_reported_version is not none else "sin version" }}</span>
+          <a class="secondary-btn" href="{{ url_for('devices.detail', device_code=card.device.device_code) }}">Abrir detalle</a>
         </div>
         {% else %}
-        <p class="muted">Este nodo aún no reporta telemetría.</p>
+        <div class="empty-inline">
+          <strong>Sin telemetria todavia</strong>
+          <p class="muted">Cuando el firmware publique en <code>/api/v1/telemetry</code>, aqui apareceran humedad, luz, temperatura, relay, LED y RSSI.</p>
+        </div>
+        <a class="secondary-btn" href="{{ url_for('devices.detail', device_code=card.device.device_code) }}">Abrir detalle</a>
         {% endif %}
       </article>
       {% endfor %}
     </div>
     {% else %}
     <div class="empty-state">
-      <h3>Sin nodos reportando todavía</h3>
-      <p>Ejecuta el seed demo o envía telemetría desde un ESP32-S3 a <code>/api/v1/telemetry</code> para poblar el dashboard.</p>
+      <h3>Sin nodos registrados</h3>
+      <p>Registra un dispositivo o envia telemetria desde el ESP32-S3 para empezar a ver lecturas operativas.</p>
     </div>
     {% endif %}
 
-    <div class="metric-strip">
+    <div class="metric-strip dashboard-strip">
       <article class="chart-card">
-        <p class="metric-label">Humedad promedio del sistema</p>
+        <p class="metric-label">Humedad promedio 7 dias</p>
         <div class="metric-inline">
           <div class="metric-value">
             {% if analytics.humidity_avg %}
             {{ "%.1f"|format((analytics.humidity_avg|sum) / (analytics.humidity_avg|length)) }}%
             {% else %}
-            0.0%
+            --%
             {% endif %}
           </div>
         </div>
         <div class="mini-bars">
           {% for bar in analytics.humidity_bars %}
           <div class="mini-bar" style="height: {{ bar }}%"></div>
+          {% else %}
+          <div class="mini-bar" style="height: 12%"></div>
           {% endfor %}
         </div>
       </article>
       <article class="chart-card">
-        <p class="metric-label">Frecuencia de alertas</p>
+        <p class="metric-label">Alertas activas</p>
         <div class="metric-inline">
           <div class="metric-value">{{ kpis.active_alerts }}</div>
-          <span class="chip {{ 'chip-danger' if kpis.active_alerts else 'chip-success' }}">
-            {{ 'elevada' if kpis.active_alerts else 'estable' }}
-          </span>
+          <span class="chip {{ 'chip-danger' if kpis.active_alerts else 'chip-success' }}">{{ 'atencion' if kpis.active_alerts else 'estable' }}</span>
         </div>
         <div class="mini-bars">
           {% for bar in analytics.alert_bars %}
           <div class="mini-bar alert" style="height: {{ bar }}%"></div>
+          {% else %}
+          <div class="mini-bar alert" style="height: 12%"></div>
           {% endfor %}
         </div>
       </article>
-      <article class="chart-card">
+      <article class="chart-card recent-events-card">
         <p class="metric-label">Eventos recientes</p>
-        <div class="stack">
+        <div class="stack compact-stack">
           {% for event in recent_events[:4] %}
           <div>
-            <strong>{{ event.event_type.replace('_', ' ')|title }}</strong>
+            <strong>{{ event.event_type.replace("_", " ")|title }}</strong>
             <div class="subtle">{{ event.description }}</div>
           </div>
           {% else %}
-          <p class="muted">Sin eventos aún.</p>
+          <p class="muted">Sin eventos registrados.</p>
           {% endfor %}
         </div>
       </article>
@@ -165,31 +234,51 @@
   </div>
 
   <aside class="stack">
-    <div class="page-header-row">
-      <div>
-        <div class="eyebrow">Atención inmediata</div>
-        <h2>Alertas críticas</h2>
+    <article class="card">
+      <div class="section-head">
+        <span class="section-icon">{{ icon("warning") }}</span>
+        <div>
+          <div class="eyebrow">Atencion inmediata</div>
+          <h2>Alertas criticas</h2>
+        </div>
       </div>
-      <span class="chip chip-danger">{{ critical_alerts|length }}</span>
-    </div>
-    {% for alert in critical_alerts %}
-    <article class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} active">
-      <div class="row-between">
-        <strong>{{ alert.title }}</strong>
-        {{ severity_chip(alert.severity) }}
+      {% for alert in critical_alerts %}
+      <div class="alert-card {{ 'warning' if alert.severity == 'warning' else '' }} active embedded-alert">
+        <div class="row-between">
+          <strong>{{ alert.title }}</strong>
+          {{ severity_chip(alert.severity) }}
+        </div>
+        <p class="muted">{{ alert.description }}</p>
+        {% if alert.recommended_action %}
+        <p class="metric-label">Accion recomendada</p>
+        <p>{{ alert.recommended_action }}</p>
+        {% endif %}
+        <div class="subtle">{{ alert.created_at|relative_time }}</div>
       </div>
-      <p class="muted">{{ alert.description }}</p>
-      <p class="metric-label">Acción recomendada</p>
-      <p>{{ alert.recommended_action }}</p>
-      <div class="subtle">{{ alert.created_at|relative_time }}</div>
+      {% else %}
+      <div class="empty-inline">
+        <strong>Sin alertas activas</strong>
+        <p class="muted">La red no reporta incidentes pendientes.</p>
+      </div>
+      {% endfor %}
     </article>
-    {% else %}
-    <div class="empty-state">
-      <h3>Sin alertas activas</h3>
-      <p>La red no reporta incidentes pendientes en este momento.</p>
-    </div>
-    {% endfor %}
+
+    <article class="panel-accent card">
+      <div class="section-head section-head-light">
+        <span class="section-icon section-icon-light">{{ icon("sliders") }}</span>
+        <div>
+          <div class="eyebrow">Control remoto</div>
+          <h2>Como se aplican cambios</h2>
+        </div>
+      </div>
+      <div class="stack compact-stack">
+        <div class="row-between"><span>1. Servidor</span><strong>crea revision</strong></div>
+        <div class="row-between"><span>2. Nodo</span><strong>consulta config</strong></div>
+        <div class="row-between"><span>3. Firmware</span><strong>aplica o difiere</strong></div>
+        <div class="row-between"><span>4. Telemetria</span><strong>reporta version</strong></div>
+      </div>
+      <p class="subtle">Si el relay esta activo o en espera, el firmware puede diferir la revision hasta terminar el ciclo.</p>
+    </article>
   </aside>
 </section>
 {% endblock %}
-

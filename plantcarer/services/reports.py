@@ -46,9 +46,12 @@ def build_report_context(
     ).scalars().all()
 
     humidity_values = [sample.soil_humidity_pct for sample in samples]
+    light_values = [sample.light_level_pct for sample in samples]
     temperature_values = [sample.temperature_c for sample in samples]
     stability_index = max(40.0, 100.0 - pstdev(humidity_values)) if len(humidity_values) > 1 else 96.0
-    irrigation_estimate = round(sum(1 for sample in samples if sample.relay_on) * 0.65, 1)
+    relay_on_count = sum(1 for sample in samples if sample.relay_on)
+    led_on_count = sum(1 for sample in samples if sample.led_on)
+    irrigation_activity_pct = round((relay_on_count / len(samples)) * 100, 1) if samples else 0.0
 
     performance = []
     for device in selected_devices:
@@ -65,7 +68,8 @@ def build_report_context(
     executive_summary = (
         f"Durante el periodo {period}, la red local procesó {len(samples)} lecturas sobre "
         f"{len(selected_devices)} dispositivos. La humedad media fue {safe_mean(humidity_values):.1f}% "
-        f"y el índice estimado de estabilidad quedó en {stability_index:.1f}."
+        f"y el índice estimado de estabilidad quedó en {stability_index:.1f}. "
+        f"El relay estuvo activo en {relay_on_count} muestras."
     )
 
     return {
@@ -79,8 +83,13 @@ def build_report_context(
         "executive_summary": executive_summary,
         "metrics": {
             "avg_humidity": safe_mean(humidity_values),
+            "avg_light": safe_mean(light_values),
             "max_temperature": max(temperature_values, default=0),
-            "irrigation_estimate": irrigation_estimate,
+            "relay_on_count": relay_on_count,
+            "led_on_count": led_on_count,
+            "irrigation_activity_pct": irrigation_activity_pct,
+            "sample_count": len(samples),
+            "device_count": len(selected_devices),
             "active_alerts": sum(1 for alert in alerts if alert.is_active),
             "stability_index": round(stability_index, 1),
         },
@@ -88,4 +97,3 @@ def build_report_context(
         "low_performers": low_performers,
         "incidents": alerts[:6] if alerts else events[:6],
     }
-

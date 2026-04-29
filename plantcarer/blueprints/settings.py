@@ -29,7 +29,7 @@ def detail(device_code: str):
     session = get_db()
     if request.method == "POST":
         try:
-            update_device_config(
+            config = update_device_config(
                 session,
                 device_code,
                 {
@@ -40,7 +40,10 @@ def detail(device_code: str):
                 },
             )
             session.commit()
-            flash("Configuración guardada. El dispositivo la recibirá en su próxima sincronización.", "success")
+            flash(
+                f"Configuración registrada. Revisión objetivo: v{config.config_version}. El dispositivo la confirmará en su próxima sincronización.",
+                "success",
+            )
             return redirect(url_for("settings.detail", device_code=device_code))
         except (LookupError, ValueError) as exc:
             session.rollback()
@@ -54,4 +57,3 @@ def detail(device_code: str):
         offline_after_minutes=current_app.config["OFFLINE_AFTER_MINUTES"],
     )
     return render_template("settings/detail.html", title="Configuración remota", active_nav="settings", **detail)
-

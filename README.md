@@ -44,6 +44,11 @@ plantcarer/
 - La base SQLite se crea automáticamente al arrancar `flask run`.
 - Las marcas de tiempo se almacenan en UTC y se muestran en `America/Mexico_City`.
 - Los dispositivos se crean automáticamente al primer `POST /api/v1/telemetry`.
+- La sincronización de configuración es iniciada por el dispositivo: el ESP32 reporta telemetría, el servidor indica si hay cambios pendientes y el nodo confirma la aplicación.
+- Desde Fase 2, el firmware puede persistir los 4 parámetros remotos en NVS usando `Preferences`, por lo que sobreviven reinicios del nodo.
+- Desde Fase 3, cada revisión de configuración queda versionada con `config_version` y el servidor conserva la última versión confirmada por el dispositivo.
+- Desde Fase 4, el nodo reporta además su configuración efectiva en telemetría para detectar estados desincronizados desde la UI.
+- Desde Fase 5, el nodo puede reportar resultados `deferred`, `rejected` o `error`, mantener una cola local de confirmaciones y reintentar sincronización con backoff si la red local falla temporalmente.
 - Los cuatro parámetros remotos alineados con el firmware actual son:
   - `humidity_threshold`
   - `light_threshold`
@@ -90,7 +95,31 @@ Ejemplo:
 ```bash
 curl -X POST http://127.0.0.1:5000/api/v1/telemetry ^
   -H "Content-Type: application/json" ^
-  -d "{\"device_code\":\"STATION_A1_PRO\",\"soil_humidity_pct\":42,\"light_level_pct\":65,\"temperature_c\":24.2,\"relay_on\":false,\"led_on\":true,\"water_level_pct\":null,\"timestamp\":\"2026-05-12T10:30:00\"}"
+  -d "{\"device_code\":\"STATION_A1_PRO\",\"firmware_version\":\"1.0.0\",\"soil_humidity_pct\":42,\"light_level_pct\":65,\"temperature_c\":24.2,\"relay_on\":false,\"led_on\":true,\"water_level_pct\":null,\"wifi_rssi\":-58,\"uptime_ms\":183920,\"config_version_applied\":4,\"effective_config\":{\"config_version\":4,\"humidity_threshold\":35,\"light_threshold\":22,\"irrigation_on_ms\":4000,\"irrigation_wait_ms\":7000},\"timestamp\":\"2026-05-12T10:30:00\"}"
+```
+
+Respuesta esperada del flujo actual:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "device_code": "STATION_A1_PRO",
+    "recorded_at": "2026-05-12T10:30:00+00:00",
+    "status": "online",
+    "pending_apply": true,
+    "server_time": "2026-05-12T10:30:01+00:00",
+    "poll_after_ms": 15000,
+    "config_pending": {
+      "config_version": 5,
+      "humidity_threshold": 35.0,
+      "light_threshold": 22.0,
+      "irrigation_on_ms": 4000,
+      "irrigation_wait_ms": 7000,
+      "updated_at": "2026-05-12T10:28:10+00:00"
+    }
+  }
+}
 ```
 
 ### 2. Leer configuración pendiente
@@ -106,8 +135,17 @@ curl http://127.0.0.1:5000/api/v1/devices/STATION_A1_PRO/config
 `POST /api/v1/devices/STATION_A1_PRO/config/applied`
 
 ```bash
-curl -X POST http://127.0.0.1:5000/api/v1/devices/STATION_A1_PRO/config/applied
+curl -X POST http://127.0.0.1:5000/api/v1/devices/STATION_A1_PRO/config/applied ^
+  -H "Content-Type: application/json" ^
+  -d "{\"config_version\":5,\"result\":\"ok\",\"applied_values\":{\"humidity_threshold\":35,\"light_threshold\":22,\"irrigation_on_ms\":4000,\"irrigation_wait_ms\":7000}}"
 ```
+
+Resultados admitidos en `result`:
+
+- `ok`: revisión aplicada y persistida.
+- `deferred`: revisión recibida pero en espera hasta terminar el ciclo activo.
+- `rejected`: payload inválido o fuera de rango.
+- `error`: fallo temporal del nodo al aplicar o persistir.
 
 ### 4. Telemetría reciente
 

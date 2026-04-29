@@ -41,6 +41,7 @@ def get_dashboard_summary(session: Session, *, offline_after_minutes: int, prior
     active_irrigations = sum(
         1 for device in devices if latest_samples.get(device.id) and latest_samples[device.id].relay_on
     )
+    config_attention_count = 0
     estimated_water_liters = 0.0
     for device in devices:
         sample = latest_samples.get(device.id)
@@ -53,6 +54,7 @@ def get_dashboard_summary(session: Session, *, offline_after_minutes: int, prior
         detail = get_device_detail(session, device.device_code, offline_after_minutes=offline_after_minutes)
         latest = detail["latest"]
         alerts_count = len(detail["active_alerts"])
+        config_sync = detail["config_sync"]
         risk_score = alerts_count * 10
         if latest:
             if latest.soil_humidity_pct < detail["config"].humidity_threshold:
@@ -61,10 +63,17 @@ def get_dashboard_summary(session: Session, *, offline_after_minutes: int, prior
                 risk_score += 30
             if latest.relay_on:
                 risk_score += 10
+        if config_sync["state"] in {"pending", "reported_mismatch"}:
+            risk_score += 12
+            config_attention_count += 1
+        elif config_sync["state"] in {"desynced", "attention"}:
+            risk_score += 22
+            config_attention_count += 1
         priority_cards.append(
             {
                 "device": detail["device"],
                 "config": detail["config"],
+                "config_sync": config_sync,
                 "latest": latest,
                 "alerts": detail["active_alerts"],
                 "risk_score": risk_score,
@@ -94,6 +103,7 @@ def get_dashboard_summary(session: Session, *, offline_after_minutes: int, prior
             "active_alerts": len(active_alerts),
             "active_irrigations": active_irrigations,
             "estimated_water_liters": round(estimated_water_liters, 1),
+            "config_attention": config_attention_count,
         },
         "priority_cards": priority_cards[:priority_limit],
         "critical_alerts": active_alerts[:5],
@@ -106,4 +116,3 @@ def get_dashboard_summary(session: Session, *, offline_after_minutes: int, prior
             "alert_bars": normalize_series(alert_values or [0], floor=12),
         },
     }
-
